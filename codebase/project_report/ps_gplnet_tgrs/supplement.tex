@@ -27,7 +27,7 @@
 \markboth{IEEE TRANSACTIONS ON GEOSCIENCE AND REMOTE SENSING, SUPPLEMENTARY MATERIAL}{Bhuyan and Earnest: Supplementary Material}
 \maketitle
 
-This supplement accompanies the main paper. Section S1 gives the complete derivation of the neural factor of safety from the classical infinite slope formula, with every algebraic step, the proof of the error bound, a worked numerical example and a numerical check over a grid of soils. Section S2 collects the exact derivatives and the proof details of the analysis propositions. Section S3 specifies the modules, Section S4 lists the three experimental protocols with their provenance, Section S5 gives further ablation material including the training curves of all runs, Section S6 lists the per sample scores of the qualitative figures, Section S7 reports the learned proxy parameters, Section S8 is the reproducibility statement, and Section S9 shows the neural schema at full size. Equation, table, figure and proposition numbers without the letter S refer to the main paper.
+This supplement accompanies the main paper. Section S1 gives the complete derivation of the neural factor of safety from the classical infinite slope formula, with every algebraic step, the proof of the error bound, a worked numerical example and a numerical check over a grid of soils. Section S2 collects the exact derivatives and the proof details of the analysis propositions. Section S3 specifies the modules, Section S4 lists the three experimental protocols with their provenance, Section S5 gives further ablation material including the training curves of all runs, Section S6 lists the per sample scores of the qualitative figures, Section S7 reports the learned proxy parameters, and Section S8 is the reproducibility statement. Equation, table, figure and proposition numbers without the letter S refer to the main paper.
 
 \section{Derivation of the neural factor of safety}
 \label{sec:S1}
@@ -230,36 +230,48 @@ Table~\ref{tab:s_extra} adds the accuracy and the best epoch of every ablation r
 \section{Per sample scores of the qualitative figures}
 \label{sec:S6}
 Tables~\ref{tab:s_samp_l4s} and~\ref{tab:s_samp_bijie} list the samples of Figs.~\mref{fig:qual_l4s} and~\mref{fig:qual_bijie}. The Landslide4Sense samples were drawn from the validation split with a fixed random seed. The Bijie samples are the ten landslide tiles with the highest image F1 among the 154 landslide tiles of the validation split. Predicted and true areas are in pixels of the $256\times256$ image, and F1 is the single image score at threshold 0.5, which is undefined for the background patches that have no true and no predicted pixel.
-\begin{table*}[!t]
+\begin{table}[!t]
 \caption{Landslide4Sense samples of Fig.~\mref{fig:qual_l4s}, left to right.}
 \label{tab:s_samp_l4s}
 \centering\scriptsize
-\begin{tabular}{ccccccccccc}
+\begin{tabular}{ccccc}
 \toprule
-Position & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
+Position & Validation index & True pixels & Predicted pixels & F1\\
 \midrule
-Validation index & 24 & 37 & 48 & 77 & 165 & 187 & 202 & 274 & 298 & 333\\
-True pixels & 4644 & 0 & 5164 & 4712 & 0 & 0 & 0 & 0 & 0 & 680\\
-Predicted pixels & 5477 & 0 & 6136 & 5373 & 0 & 0 & 0 & 0 & 0 & 716\\
-F1 & 0.767 & n/a & 0.839 & 0.591 & n/a & n/a & n/a & n/a & n/a & 0.622\\
+1 & 24 & 4644 & 5477 & 0.767\\
+2 & 37 & 0 & 0 & n/a\\
+3 & 48 & 5164 & 6136 & 0.839\\
+4 & 77 & 4712 & 5373 & 0.591\\
+5 & 165 & 0 & 0 & n/a\\
+6 & 187 & 0 & 0 & n/a\\
+7 & 202 & 0 & 0 & n/a\\
+8 & 274 & 0 & 0 & n/a\\
+9 & 298 & 0 & 0 & n/a\\
+10 & 333 & 680 & 716 & 0.622\\
 \bottomrule
 \end{tabular}
-\end{table*}
-\begin{table*}[!t]
+\end{table}
+\begin{table}[!t]
 \caption{Bijie samples of Fig.~\mref{fig:qual_bijie}, left to right, ordered by image F1.}
 \label{tab:s_samp_bijie}
 \centering\scriptsize
-\begin{tabular}{ccccccccccc}
+\begin{tabular}{ccccc}
 \toprule
-Position & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
+Position & Validation index & True pixels & Predicted pixels & F1\\
 \midrule
-Validation index & 126 & 146 & 32 & 134 & 145 & 65 & 92 & 94 & 147 & 130\\
-True pixels & 14547 & 7162 & 3950 & 9463 & 9993 & 9963 & 5918 & 4794 & 9156 & 4592\\
-Predicted pixels & 14358 & 7448 & 3658 & 9086 & 11008 & 9703 & 6511 & 5172 & 9596 & 4633\\
-F1 & 0.963 & 0.958 & 0.950 & 0.949 & 0.947 & 0.942 & 0.938 & 0.938 & 0.938 & 0.934\\
+1 & 126 & 14547 & 14358 & 0.963\\
+2 & 146 & 7162 & 7448 & 0.958\\
+3 & 32 & 3950 & 3658 & 0.950\\
+4 & 134 & 9463 & 9086 & 0.949\\
+5 & 145 & 9993 & 11008 & 0.947\\
+6 & 65 & 9963 & 9703 & 0.942\\
+7 & 92 & 5918 & 6511 & 0.938\\
+8 & 94 & 4794 & 5172 & 0.938\\
+9 & 147 & 9156 & 9596 & 0.938\\
+10 & 130 & 4592 & 4633 & 0.934\\
 \bottomrule
 \end{tabular}
-\end{table*}
+\end{table}
 
 \section{Learned proxy parameters}
 \label{sec:S7}
@@ -285,22 +297,6 @@ L4S 46M & optical & 0.00 & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
 \section{Reproducibility}
 \label{sec:S9}
 The code that defines the model, the training scripts and the evaluation scripts used for the tables and figures of the main paper are part of the project repository, together with the epoch level metric logs of every run. The qualitative figures, the stricter metric table, the routing check and the numerical check of Section S1 are produced by scripts that load a retained checkpoint, or no checkpoint for the derivation, and evaluate on the stored validation split with fixed seeds. The weights of the two logged cluster runs were not retained, which is the main limit on reproducing the headline numbers of Table~\mref{tab:main} exactly. The Landslide4Sense and Bijie datasets are public, and Prithvi EO 2.0 weights are public.
-
-\section{Neural schema at full size}
-\label{sec:S8}
-Figures~\ref{fig:s_main} and~\ref{fig:s_mod} show the two parts of the neural schema at a larger size. They were produced from a programmatic recreation of the hand drawn diagrams, with four label spellings corrected for this version.
-\begin{figure*}[!p]
-\centering
-\includegraphics[width=\textwidth]{schema_main_r.png}
-\caption{Main architecture of PS GPLNet. Four parallel towers on the optical stream and on the DEM (EfficientNet and physics encoders), the Prithvi encoder, one by one convolutions to 64 channel tensors, the bottleneck bars at $32\times32$ and $16\times16$, two decoders with four injection blocks each, and the MPEF merge to the output mask.}
-\label{fig:s_main}
-\end{figure*}
-\begin{figure*}[!p]
-\centering
-\includegraphics[width=\textwidth]{schema_modules_r.png}
-\caption{Expanded modules: the complementary modality bridge gate (CBM gate), MAO GeoEGCA, MPEF, and PGDI.}
-\label{fig:s_mod}
-\end{figure*}
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
