@@ -1,0 +1,84 @@
+{
+ "checkpoint": "/home/user/Desktop/Deep_learning_projects/4PI/Landslide_segmentation/codebase/Geo_physics_equation_derived_model/from_first_steps/outputs_tpami_local_bijie/checkpoint/best.pt",
+ "meta": {
+  "epoch": 98,
+  "best_f1": 0.9122711207798059
+ },
+ "missing_keys": 18,
+ "unexpected_keys": 0,
+ "val_size": 554,
+ "pick_seed": 7,
+ "select": "best",
+ "samples": [
+  {
+   "index": 126,
+   "id": "126",
+   "gt_pixels": 14547,
+   "pred_pixels": 14358,
+   "f1": 0.9626016260162602
+  },
+  {
+   "index": 146,
+   "id": "146",
+   "gt_pixels": 7162,
+   "pred_pixels": 7448,
+   "f1": 0.9575633127994524
+  },
+  {
+   "index": 32,
+   "id": "32",
+   "gt_pixels": 3950,
+   "pred_pixels": 3658,
+   "f1": 0.9500525762355415
+  },
+  {
+   "index": 134,
+   "id": "134",
+   "gt_pixels": 9463,
+   "pred_pixels": 9086,
+   "f1": 0.9490538573508006
+  },
+  {
+   "index": 145,
+   "id": "145",
+   "gt_pixels": 9993,
+   "pred_pixels": 11008,
+   "f1": 0.947288224370268
+  },
+  {
+   "index": 65,
+   "id": "65",
+   "gt_pixels": 9963,
+   "pred_pixels": 9703,
+   "f1": 0.9415234414725923
+  },
+  {
+   "index": 92,
+   "id": "92",
+   "gt_pixels": 5918,
+   "pred_pixels": 6511,
+   "f1": 0.9382894842706573
+  },
+  {
+   "index": 94,
+   "id": "94",
+   "gt_pixels": 4794,
+   "pred_pixels": 5172,
+   "f1": 0.9381898454746137
+  },
+  {
+   "index": 147,
+   "id": "147",
+   "gt_pixels": 9156,
+   "pred_pixels": 9596,
+   "f1": 0.9379266211604096
+  },
+  {
+   "index": 130,
+   "id": "130",
+   "gt_pixels": 4592,
+   "pred_pixels": 4633,
+   "f1": 0.9337669376693767
+  }
+ ]
+}

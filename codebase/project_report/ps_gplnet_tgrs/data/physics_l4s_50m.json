@@ -1,0 +1,93 @@
+{
+ "n_images": 120,
+ "n_pixels": 7864320,
+ "wA": {
+  "min": 0.5,
+  "p1": 0.5,
+  "p50": 0.5,
+  "p99": 0.5,
+  "max": 0.5,
+  "mean": 0.5,
+  "std": 0.0
+ },
+ "FE_A": {
+  "min": 0.0,
+  "p1": 0.0,
+  "p50": 0.0,
+  "p99": 0.0,
+  "max": 0.0,
+  "mean": 0.0,
+  "std": 0.0
+ },
+ "FE_B": {
+  "min": 0.0,
+  "p1": 0.0,
+  "p50": 0.0,
+  "p99": 0.0,
+  "max": 0.0,
+  "mean": 0.0,
+  "std": 0.0
+ },
+ "abs_FE_diff_mean": 0.0,
+ "frac_pixels_within_0.45_0.55": 1.0,
+ "theory_interval": [
+  0.2689414213699951,
+  0.7310585786300049
+ ],
+ "mpef_materials": {
+  "w_c": 1.0,
+  "w_phi": 1.0,
+  "w_gamma": 1.0,
+  "w_m": 1.0
+ },
+ "proxy_rgb": {
+  "w_alpha": 4.537151210293189e-11,
+  "b_alpha": -4.5892633693256357e-07,
+  "w_h": 2.3076941399469142e-11,
+  "b_h": 7.937674307248692e-23,
+  "w_m": 2.99213098742257e-08,
+  "b_m": 1.1974170197319878e-15
+ },
+ "proxy_dem": {
+  "w_alpha": 0.0627315491437912,
+  "b_alpha": 0.11425978690385818,
+  "w_h": 0.027089474722743034,
+  "b_h": 0.06755776703357697,
+  "w_m": 0.00047016559983603656,
+  "b_m": 0.18049727380275726
+ },
+ "enc_phys_rgb": {
+  "psi_mean": -3.6674664578199338e-37,
+  "psi_min": -2.640230336512678e-35,
+  "psi_max": 2.1639353952252518e-38,
+  "w_c_pos_mean": 1.0,
+  "w_c_pos_min": 1.0,
+  "w_c_pos_max": 1.0,
+  "w_phi_pos_mean": 1.0,
+  "w_phi_pos_min": 1.0,
+  "w_phi_pos_max": 1.0,
+  "w_gamma_pos_mean": 1.0,
+  "w_gamma_pos_min": 1.0,
+  "w_gamma_pos_max": 1.0,
+  "w_m_pos_mean": 1.0,
+  "w_m_pos_min": 1.0,
+  "w_m_pos_max": 1.0
+ },
+ "enc_phys_dem": {
+  "psi_mean": 4.375134065314944e-41,
+  "psi_min": -6.267867901078474e-41,
+  "psi_max": 5.910396662829213e-41,
+  "w_c_pos_mean": 1.0,
+  "w_c_pos_min": 1.0,
+  "w_c_pos_max": 1.0,
+  "w_phi_pos_mean": 1.0,
+  "w_phi_pos_min": 1.0,
+  "w_phi_pos_max": 1.0,
+  "w_gamma_pos_mean": 1.0,
+  "w_gamma_pos_min": 1.0,
+  "w_gamma_pos_max": 1.0,
+  "w_m_pos_mean": 1.0,
+  "w_m_pos_min": 1.0,
+  "w_m_pos_max": 1.0
+ }
+}

@@ -7,6 +7,7 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
 
 class TriTemporalTriStreamBridge(nn.Module):
@@ -19,8 +20,10 @@ class TriTemporalTriStreamBridge(nn.Module):
         attn_chunk_size: int = 1024,
         attn_low_res_max: int = 4096,
         attn_score_budget_mb: int = 256,
+        activation_checkpoint: bool = False,
     ):
         super().__init__()
+        self.activation_checkpoint = bool(activation_checkpoint)
         self.channels = channels
         self.num_heads = num_heads
         self.head_dim = channels // num_heads
@@ -142,7 +145,15 @@ class TriTemporalTriStreamBridge(nn.Module):
         d = F.softplus(self.stability_d(anchor))
         delta = torch.abs(self.psi - r / (d + 1e-6))
 
-        out = self._attention_with_optional_downsample(anchor, context)
+        if self.activation_checkpoint and self.training:
+            out = checkpoint(
+                self._attention_with_optional_downsample,
+                anchor,
+                context,
+                use_reentrant=False,
+            )
+        else:
+            out = self._attention_with_optional_downsample(anchor, context)
 
         tau_w = torch.softmax(self.temporal_router(delta), dim=1).mean(dim=(2, 3), keepdim=True)
         out = out * (1.0 + tau_w[:, 1:2])

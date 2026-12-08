@@ -1,0 +1,374 @@
+\documentclass[journal]{IEEEtran}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs,multirow,array}
+\usepackage{algorithm,algorithmic}
+\usepackage{cite}
+\usepackage[table]{xcolor}
+\usepackage{microtype}
+\graphicspath{{figures/}}
+\hyphenpenalty=10000 \exhyphenpenalty=10000 \tolerance=9999 \emergencystretch=3em
+
+\newtheorem{definition}{Definition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remark}
+\newcommand{\FS}{\mathrm{FS}}
+\newcommand{\FE}{\mathrm{FE}}
+\newcommand{\ReLU}{\mathrm{ReLU}}
+\newcommand{\sg}{\sigma}
+\newcommand{\cat}{\mathbin{\|}}
+\renewcommand{\algorithmicrequire}{\textbf{Input:}}
+\renewcommand{\algorithmicensure}{\textbf{Output:}}
+
+\begin{document}
+
+\title{Factor of Safety Cells and Equilibrium Path Routing for Multimodal Landslide Segmentation with a Geospatial Foundation Model Stream}
+
+\author{Samreedh~Bhuyan,
+        and~Anil~Earnest%
+\thanks{S. Bhuyan is with the School of Computer Engineering, KIIT University, Bhubaneswar, India (e mail: samreedh.bhuyan@gmail.com).}%
+\thanks{A. Earnest is with the CSIR Fourth Paradigm Institute (CSIR 4PI), Bengaluru, India.}%
+\thanks{Manuscript prepared December 2026.}}
+
+\markboth{IEEE TRANSACTIONS ON GEOSCIENCE AND REMOTE SENSING, VOL. XX, NO. X, DECEMBER 2026}%
+{Bhuyan and Earnest: Factor of Safety Cells for Landslide Segmentation}
+
+\maketitle
+
+\begin{abstract}
+Landslide segmentation from optical imagery and elevation data is usually treated as generic dense prediction, with fusion gates and decoders that carry no statement about slope mechanics. We ask whether the infinite slope factor of safety can organize a multimodal segmentation network from input to output. We derive a bounded, positive neural factor of safety from the Mohr Coulomb infinite slope model, state exactly which properties of the classical formula it keeps, and place it in three roles: a pixel gate at the network inlet, latent cells inside the encoders, decoder and skip injection, and a failure energy that routes two decoding paths. The resulting network, PS GPLNet, combines two EfficientNet towers, two physics encoders and a frozen Prithvi EO 2.0 foundation encoder with low rank adapters, fused by a complementary modality bridge, a physics anchored cross attention and a tri stream skip lattice. We prove boundedness and Lipschitz properties of the pixel cell, give a variational identity for the routing rule, and show that the routing weights are confined to the interval from 0.27 to 0.73. An exact calculation and a check of three retained checkpoints show that the failure energy is identically zero in all of them, so the routing is inactive. On Landslide4Sense and Bijie the model reaches image averaged F1 of 0.736 and 0.933 in logged cluster runs against eleven baselines, but local retrains give 0.693 and 0.912, and stricter pooled pixel metrics are lower. A controlled single seed ablation shows that the foundation stream and the bridge carry the measurable gain, while the factor of safety gate and the routing are not distinguishable from noise at our budget. We report the evidence together with its limits.
+\end{abstract}
+
+\begin{IEEEkeywords}
+landslide segmentation, factor of safety, multimodal fusion, geospatial foundation model, physics informed deep learning
+\end{IEEEkeywords}
+
+\IEEEpeerreviewmaketitle
+
+\section{Introduction}
+\IEEEPARstart{L}{andslides} cause large losses of life and infrastructure, and their frequency and impact are expected to change with climate and land use \cite{gariano2016landslides}. Inventory mapping from optical satellite imagery and digital elevation models (DEM) has moved from heuristic overlays and statistical susceptibility models \cite{reichenbach2018review} to dense pixel labeling with convolutional and transformer networks \cite{ronneberger2015unet,chen2018deeplab,chen2021transunet,xie2021segformer}. Two public benchmarks define the task. Landslide4Sense supplies multispectral patches with slope and elevation channels from four regions \cite{ghorbanzadeh2022landslide4sense}, and the Bijie collection supplies high resolution optical tiles with a DEM for one Chinese city \cite{ji2020bijie}. On both, dual stream designs that give the topographic data its own branch and fuse with learned gates have been proposed for such data \cite{islam2025digate,wang2024gdsnet}.
+
+Such gates are free parameters. A learned scalar that weighs the optical branch against the elevation branch has no relation to the mechanics that make a slope fail, even though the mechanics are known. The infinite slope model compares a resisting shear strength with a driving shear stress and reduces to a ratio that depends on slope angle, soil depth and pore water \cite{skempton1957stability,taylor1948soil,duncan2014soil}. Physics informed learning has used such relations mainly in losses and in regional susceptibility models \cite{raissi2019pinn,karniadakis2021physics,dahal2024pinn,newmark1965effects}, and physical laws have been placed inside attention for mobility prediction \cite{wang2025gravityformer}. For dense segmentation of landslide scars the same relations are rarely used as architectural primitives.
+
+This paper studies that possibility and reports how far the evidence goes. We make four contributions. First, we derive a bounded positive neural factor of safety from the Mohr Coulomb infinite slope model and state, with proofs, which properties of the classical formula it keeps and which it gives up. Second, we organize a five encoder segmentation network around that operator, using it as a pixel gate, as latent cells in encoders, decoders and skip injection, and as a failure energy that routes two decoding paths, and we add a frozen geospatial foundation encoder with low rank adapters. Third, we analyze the routing rule and show, analytically and on three retained checkpoints, that it is a bounded blend that is inactive in all of them. Fourth, we report results under three protocols that we keep separate: logged cluster runs compared with eleven baselines, local retrains with stricter metrics, and a controlled single GPU ablation with nine variants. The reported F1 follows the image averaged convention of our harness, which scores an empty prediction on an empty mask as one, and we give pooled pixel and landslide only scores beside it.
+
+\section{Related Work}
+\subsection{Landslide segmentation}
+Landslide4Sense benchmarked eleven segmentation networks on stacked optical and topographic channels and found that a residual U Net performed best \cite{ghorbanzadeh2022landslide4sense}. Later work refined the encoder decoder pattern with residual attention \cite{pham2025rmaunet}, high resolution multiscale fusion \cite{jin2024emrhrnet}, global information extraction with multiscale fusion \cite{wang2024gmnet}, improved skip connections \cite{li2025improvedunet}, shape enhanced transformers \cite{lv2023shapeformer}, and gated dual stream fusion of optical and elevation data \cite{wang2024gdsnet,islam2025digate}. General purpose transformer and promptable segmentation models provide further backbones \cite{chen2021transunet,xie2021segformer,kirillov2023sam}. These designs differ in how features are exchanged, but none of them interprets the exchange mechanically.
+
+\subsection{Physics in landslide learning and in vision architectures}
+Physics informed neural networks add a differential equation residual to the loss \cite{raissi2019pinn,karniadakis2021physics}. For landslides, a constraint based on Newmark permanent displacement \cite{newmark1965effects} has been added to a data driven model of coseismic susceptibility \cite{dahal2024pinn}. In vision, geometric constraints have been enforced through a loss on virtual normals \cite{yin2021virtualnormal}, physical priors have entered segmentation through a partial differential equation constrained objective \cite{poudel2026pdeseg}, and fusion has been written as an unfolded sparse coding problem \cite{panda2025sparsefusion}. Our setting is closest to the use of a closed form interaction law inside attention \cite{wang2025gravityformer}. The difference is that the law here is a stability ratio and that it acts at several depths of a segmentation network.
+
+\subsection{Foundation models and robustness}
+Prithvi EO 2.0 is a multitemporal foundation model for Earth observation \cite{szwarcman2024prithvi}. We use it as one frozen stream with low rank adapters \cite{hu2022lora}. Layerwise Lipschitz control and certificates for segmentation \cite{altinses2026layerlipschitz,massena2025lipschitz} motivate our attention to boundedness, which we treat with elementary tools.
+
+\section{Physical Foundations and the Neural Factor of Safety}
+\label{sec:phys}
+\subsection{Infinite slope model}
+Consider a slab of depth $z$ on a plane slope of angle $\alpha$ with saturated unit weight $\gamma$, effective cohesion $c'$ and effective friction angle $\phi'$. With seepage parallel to the surface and a saturated fraction $m\in[0,1]$ of the slab, the pore pressure on the slip plane is $u=m\gamma_w z\cos^2\alpha$. The driving shear stress is $\tau=\gamma z\sin\alpha\cos\alpha$, and the effective normal stress is $\sigma'=\gamma z\cos^2\alpha-u$. The Mohr Coulomb strength $\tau_f=c'+\sigma'\tan\phi'$ gives the factor of safety \cite{skempton1957stability,taylor1948soil,terzaghi1943theoretical,duncan2014soil}
+\begin{equation}
+\FS_{\mathrm{cl}}=\frac{\tau_f}{\tau}=\frac{c'+(\gamma-m\gamma_w)\,z\cos^2\alpha\,\tan\phi'}{\gamma z\sin\alpha\cos\alpha}.
+\label{eq:fscl}
+\end{equation}
+Failure is expected for $\FS_{\mathrm{cl}}\le 1$. Two features make \eqref{eq:fscl} awkward as a neuron. The pore pressure subtracts inside the numerator, so a free parameterization can drive the resisting term through zero, and the angles $\alpha$ have no meaning for abstract feature channels.
+
+\subsection{From the classical formula to a learnable cell}
+\label{sec:deriv}
+The step from \eqref{eq:fscl} to a unit that a network can learn is made in five steps, of which the first three are exact or carry a stated error and the last two are modelling choices.
+
+\emph{Step 1, grouping.} Write the driving shear $A=\gamma z\sin\alpha\cos\alpha$, the dry resistance $B=c'+\gamma z\cos^2\alpha\tan\phi'$ and the hydrological loss $C=m\gamma_w z\cos^2\alpha\tan\phi'$. Then $\FS_{\mathrm{cl}}=(B-C)/A$ exactly, and with the dry value $\FS_0=B/A$ and the water ratio $x=C/B\in[0,1)$,
+\begin{equation}
+\FS_{\mathrm{cl}}=\FS_0\,(1-x).
+\label{eq:group}
+\end{equation}
+The pore pressure enters as a subtraction in the numerator. A network that learns $B$ and $C$ freely can make $B-C$ negative, and $\FS$ then loses its meaning.
+
+\emph{Step 2, moving water to the denominator (exact).} Multiplying $\FS_{\mathrm{cl}}A=B-C$ by $1/\FS_{\mathrm{cl}}$ and rearranging gives the identity
+\begin{equation}
+\begin{gathered}
+\FS_{\mathrm{cl}}=\frac{B}{A+C/\FS_{\mathrm{cl}}}=\frac{B}{A+\omega\,m},\\
+\omega=\frac{\gamma_w z\cos^2\alpha\tan\phi'}{\FS_{\mathrm{cl}}}.
+\end{gathered}
+\label{eq:fixed}
+\end{equation}
+Equation~\eqref{eq:fixed} is exact whenever $B>C$. It says that the loss of resistance caused by pore pressure is equivalent to an additional driving term $\omega m$, which is positive and linear in the saturation $m$, and all terms in numerator and denominator are now non negative. The coefficient $\omega$ depends on the solution itself, so \eqref{eq:fixed} is an implicit form and not yet a formula.
+
+\emph{Step 3, closing the coefficient (first order).} Replacing $\FS_{\mathrm{cl}}$ in $\omega$ by the dry value $\FS_0$ gives the explicit coefficient $\kappa_w=\gamma_w z\cos^2\alpha\tan\phi'\,A/B$ and the closed form $\FS_1=B/(A+\kappa_w m)=\FS_0/(1+x)$. Comparing with \eqref{eq:group},
+\begin{equation}
+\frac{\FS_1-\FS_{\mathrm{cl}}}{\FS_{\mathrm{cl}}}=\frac{1}{1-x^2}-1=\frac{x^2}{1-x^2},
+\label{eq:closure}
+\end{equation}
+so the closure is exact to first order in $x$, overestimates the factor of safety, which is the non conservative direction, and is within $12.5$ percent for $x\le1/3$. This is the geometric series $1/(1-x)=1+x+x^2+\cdots$ truncated after the linear term.
+
+\emph{Step 4, learnable materials.} The cell \eqref{eq:fsnn} below treats the products that appear in $B$, $A$ and $\kappa_w$ as free positive parameters: $c'\to c$, the product $\gamma\tan\phi'\to\phi$, the unit weight $\gamma\to\gamma$, the depth $z\to h$, and the coefficient $\kappa_w\to w_m$. The coefficient is held constant over the slope, although in the classical expression it varies with $\alpha$, $z$ and $\phi'$. Over a grid of 1296 combinations of typical soils (Supplement S1), $\omega$ spans 1.8 to 24 kPa between the fifth and ninety fifth percentiles, so a single shared $w_m$ is a coarse closure. With one shared value the surrogate has a median relative error of 9.8 percent and a 95th percentile of 40 percent against $\FS_{\mathrm{cl}}$, and it agrees with the classical test $\FS<1$ on 91.5 percent of the grid. In the network $w_m$ is learned per channel, which gives more freedom than this single value.
+
+\emph{Step 5, bounded inputs.} Angles, depth and saturation are not measured in a feature map, so they are produced by monotone bounded maps of the terrain inputs, given in \eqref{eq:proxy}. They keep $\alpha\in[0,\pi/2]$, $h>0$ and $m\in(0,1)$, which are the domain on which Steps 1 to 4 hold. The result is
+\begin{equation}
+\FS_{\mathrm{nn}}(\alpha,h,m)=\frac{c+\phi\,h\cos^2\alpha}{\gamma\,h\sin\alpha\cos\alpha+w_m m+\varepsilon},\qquad \varepsilon=10^{-6}.
+\label{eq:fsnn}
+\end{equation}
+The relation between the two formulas can be stated precisely. \eqref{eq:fsnn} is not equal to \eqref{eq:fscl}. It equals the exact implicit form \eqref{eq:fixed} when the materials are the physical ones and $w_m=\omega$ pointwise, it equals the first order closed form when $w_m=\kappa_w$, and in the dry case $m=0$ it equals the classical value up to $\varepsilon$.
+
+\begin{proposition}[Properties of the surrogate]
+\label{prop:surrogate}
+For $\alpha\in[0,\pi/2]$, $h>0$, $m\in[0,1]$ and positive materials, (i) $\FS_{\mathrm{nn}}>0$ and the denominator is at least $\varepsilon$; (ii) $\FS_{\mathrm{nn}}$ is strictly decreasing in $m$, in $\gamma$ and in $w_m$, and strictly increasing in $c$ and in $\phi$; (iii) $\FS_{\mathrm{nn}}$ is decreasing in $\alpha$ on $[0,\pi/4]$; (iv) in the dry cohesionless limit $c=0$, $w_m m=0$, $\varepsilon=0$ it equals $(\phi/\gamma)\cot\alpha$, which is the classical value $\tan\phi'/\tan\alpha$ when $\phi/\gamma=\tan\phi'$.
+\end{proposition}
+\begin{proof}
+(i) is immediate because $\sin\alpha\cos\alpha\ge 0$ and every term is non negative with $c>0$. (ii) follows from the signs of the partial derivatives of a ratio with positive numerator and denominator. (iii) On $[0,\pi/4]$ the numerator decreases because $\cos^2\alpha$ decreases, and the denominator increases because $\sin\alpha\cos\alpha=\tfrac12\sin2\alpha$ increases. (iv) $\phi h\cos^2\alpha/(\gamma h\sin\alpha\cos\alpha)=(\phi/\gamma)\cot\alpha$.
+\end{proof}
+Properties (ii) and (iv) are the physical content that survives the surrogate: more water, more driving weight and less strength lower the factor of safety, and the dry limit is the classical limit equilibrium angle result. Monotonicity in $\alpha$ fails beyond $\pi/4$ when $c>0$, because $\sin\alpha\cos\alpha$ decreases to zero at a vertical face. The classical formula \eqref{eq:fscl} has the same behavior, which is a known artifact of the infinite slope idealization.
+
+\subsection{Bounded materials and the cells}
+Each material is $\mathrm{pos}(w)=\exp(\mathrm{clip}(w;-8,8))\in[e^{-8},e^{8}]$, which keeps $\FS_{\mathrm{nn}}$ finite and positive. The pixel mechanistic cell is
+\begin{equation}
+\mathcal{P}(x;\alpha,h,m)=\mathrm{Conv}_{1\times1}(x)\odot\sg\big(\psi-\FS_{\mathrm{nn}}(\alpha,h,m)\big),
+\label{eq:pixel}
+\end{equation}
+with a learnable threshold $\psi$ initialized to one and materials that are learned per output channel. The gate is the logistic relaxation $\sg(u/T)$ with $T=1$ of the failure indicator $\mathbb{1}[\FS_{\mathrm{nn}}<\psi]$, which replaces a step by a differentiable function whose slope is bounded by $1/4$. Low factor of safety opens the gate. Deeper feature maps are not in a geodetic frame, so the latent cell drops the angles and keeps only the ratio skeleton,
+\begin{equation}
+\mathcal{L}(H)=\mathrm{Conv}_{3\times3}\Big(\mathrm{LeakyReLU}_{0.2}\Big(\psi-\tfrac{R(H)}{D(H)+\varepsilon}\Big)\Big),
+\label{eq:latent}
+\end{equation}
+where $R=\mathrm{softplus}(W_R*H)$ and $D=\mathrm{softplus}(W_D*H)$. The latent cell is a learned operator that borrows the form of a stability ratio. We do not claim that its channels carry physical units.
+
+\section{PS GPLNet}
+\label{sec:arch}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{schema_full_r.png}
+\caption{Neural schema of PS GPLNet. The left panel is the main architecture: two EfficientNet towers and two physics encoders on the optical and topographic streams, a Prithvi encoder, one by one convolutions to 64 channel tensors, the bottleneck, two decoders with PGDI injections, and the MPEF output merge. The four right panels expand the complementary modality bridge (CBM gate), the MAO GeoEGCA bottleneck attention, MPEF, and PGDI. Yellow marks encoder and feature stage towers, green operations, teal tensors, blue activations, violet to rose outputs, and grey titles. Enlarged versions are in the supplement.}
+\label{fig:schema}
+\end{figure*}
+
+\subsection{Overview}
+The input is an optical tensor $x_1\in\mathbb{R}^{3\times H\times W}$ and a topographic tensor $x_2\in\mathbb{R}^{3\times H\times W}$ with $H=W=256$. On Landslide4Sense $x_1$ is the red, green and blue bands and $x_2$ stacks NDVI, slope and DEM. On Bijie $x_1$ is the optical tile and $x_2$ is the DEM repeated three times. The output is a logit map for the landslide mask together with two deep supervision heads. Figure~\ref{fig:schema} shows the data flow, and Algorithm~\ref{alg:fwd} gives the forward pass.
+
+\subsection{Proxies and encoders}
+Slope $s$, normalized elevation $d$ and vegetation index $v$ are extracted from the streams and mapped to geotechnical proxies by two independent mappers, one for each decoding path,
+\begin{equation}
+\begin{aligned}
+\alpha&=\tfrac{\pi}{2}\sg(w_\alpha s+b_\alpha),\qquad m=\sg(w_v v+b_v),\\
+h&=\mathrm{softplus}(w_h d+b_h)+10^{-4}.
+\end{aligned}
+\label{eq:proxy}
+\end{equation}
+Each mapper has six scalars, initialized to weights one and biases zero. With this initialization a flat pixel ($s=0$) maps to $\alpha=45^\circ$, so $\alpha$ is a learnable monotone code of terrain slope and not a measured angle, and the physical reading of the cells is an inductive bias and not a calibrated model. Two EfficientNet B4 towers \cite{tan2019efficientnet} run on the optical stream and on the DEM, both frozen. Two physics encoders apply the pixel cell \eqref{eq:pixel} at the inlet and four latent cells \eqref{eq:latent} after strided convolutions, giving pyramids at $256,128,64,32,16$ pixels, each projected to $C$ channels. A frozen Prithvi EO 2.0 encoder \cite{szwarcman2024prithvi} reads a six band stack, and low rank adapters \cite{hu2022lora} of rank 8 are trained on the attention projections of its blocks.
+
+\subsection{Complementary modality bridge}
+At each EfficientNet scale the CNN feature $e$ and the aligned physics feature $p$ are normalized with group normalization \cite{wu2018groupnorm} and mixed by a resonance gate $g=\sg(\mathrm{MLP}(e\odot p))$,
+\begin{equation}
+y=g\odot p+(1-g)\odot e+\mathrm{Conv}_{1\times1}([e\cat p]).
+\label{eq:cmb}
+\end{equation}
+
+\subsection{MAO GeoEGCA bottleneck attention}
+At the $32^2$ and $16^2$ scales, the physics feature $x_{\mathrm{ph}}=\mathrm{Conv}_{1\times1}([x_{\mathrm{rgb}}\cat x_{\mathrm{dem}}])$ is the query anchor and the foundation feature $t$ supplies keys and values \cite{vaswani2017attention}. With $Q=W_q x_{\mathrm{ph}}$, $K=W_k t$, $V=W_v t$ and a spatial gate $\varrho=\mathcal{G}(t\odot x_{\mathrm{ph}})$ from a depthwise convolution and a small head, the keys are modulated by the normalized query, $K'=K\odot Q/\|Q\|_2$ per token, and
+\begin{equation}
+y=\mathrm{Conv}_{3\times3}\big(\mathrm{Attn}(Q,K',V)\odot\varrho\big)+x_{\mathrm{ph}},
+\label{eq:mao}
+\end{equation}
+with four heads and scale $\sqrt{C/4}^{-1}$.
+
+\subsection{TTEB skip lattice}
+For levels zero to three the tri stream bridge builds an anchor $a=\mathrm{Conv}_{1\times1}([p_{\mathrm{rgb}}\cat p_{\mathrm{dem}}\cat t])$ and a context from the neighboring scales through a depthwise mixing convolution. A latent stability map $\delta=|\psi-r/(d+\varepsilon)|$ with $r,d$ softplus projections of $a$ drives a temporal router, and the skip is $y=a+\mathrm{Conv}_{3\times3}(\mathrm{out}\odot\sg(\delta))$. Attention is computed at reduced resolution above 4096 positions, in chunks.
+
+\subsection{Dual decoder, PGDI and MPEF}
+Each of the two decoders upsamples from the $16^2$ bottleneck with a latent cell at the three coarsest stages. At each scale the physics gated decoder injection (PGDI) adds the skip $k$ to the decoder state $d$ through a learned gate,
+\begin{equation}
+y=d+\beta\odot\mathcal{L}(k),\qquad \beta=\sg\big(\mathrm{MLP}([d\cat k])\big),
+\label{eq:pgdi}
+\end{equation}
+and a final pixel cell \eqref{eq:pixel} gates the full resolution state. The two paths yield logits $\ell_A$ from the optical proxies and $\ell_B$ from the DEM proxies. The mechanistic path equilibrium fusion computes a failure energy per path from shared scalar materials,
+\begin{equation}
+\begin{aligned}
+\FE_i&=\ReLU\big(1-\FS_{\mathrm{nn}}(\alpha_i,h_i,m_i)\big),\\
+[w_A,w_B]&=\mathrm{softmax}([\FE_A,\FE_B]),
+\end{aligned}
+\label{eq:mpef}
+\end{equation}
+\begin{equation}
+\begin{aligned}
+\ell&=w_A\ell_A+w_B\ell_B+\mathrm{Conv}_{1\times1}([\ell_A\cat\ell_B]),\\
+\mathcal{R}&=-\mathbb{E}\big[\textstyle\sum_i w_i\log w_i\big].
+\end{aligned}
+\label{eq:mpefout}
+\end{equation}
+Three independent MPEF modules merge the main output and the two auxiliary heads.
+
+\subsection{Objective}
+Each head uses a Tversky loss \cite{salehi2017tversky} $L_{\mathrm{T}}=1-\frac{TP+\epsilon}{TP+0.3\,FP+0.7\,FN+\epsilon}$ on sigmoid outputs. The total is
+\begin{equation}
+L=L_{\mathrm{T}}(\ell_{\mathrm{main}})+0.6\,L_{\mathrm{T}}(\ell_{\mathrm{aux2}})+0.4\,L_{\mathrm{T}}(\ell_{\mathrm{aux3}})+10^{-3}\textstyle\sum\mathcal{R}.
+\label{eq:loss}
+\end{equation}
+Optimization uses Adam \cite{kingma2015adam} at $3\cdot10^{-4}$ with weight decay $10^{-4}$, gradient clipping at one, and no learning rate schedule, with mixed precision in the controlled runs.
+
+\begin{algorithm}[!t]
+\caption{Forward pass of PS GPLNet}
+\label{alg:fwd}
+\begin{algorithmic}[1]
+\REQUIRE optical $x_1$, topographic $x_2$
+\ENSURE logits $\ell_{\mathrm{main}},\ell_{\mathrm{aux2}},\ell_{\mathrm{aux3}}$ and regularizers
+\STATE extract $(s,d,v)$ from $(x_1,x_2)$; map to $(\alpha_i,h_i,m_i)$ for $i\in\{A,B\}$ by \eqref{eq:proxy}
+\STATE run EfficientNet towers on $x_1$ and on the DEM; run physics encoders using \eqref{eq:pixel} and \eqref{eq:latent}
+\STATE run Prithvi with adapters on the six band stack; align to the EfficientNet grid giving $t_\ell$
+\FOR{each scale $\ell$}
+\STATE $p_\ell\leftarrow$ CMB of the CNN feature and the physics feature by \eqref{eq:cmb}, for each stream
+\ENDFOR
+\STATE skips $k_\ell\leftarrow$ TTEB$(p_\ell,t_\ell)$ for $\ell=0,\dots,3$
+\STATE bottlenecks $f_3,f_4\leftarrow$ MAO by \eqref{eq:mao} at $32^2$ and $16^2$
+\FOR{path $i\in\{A,B\}$}
+\STATE decode $f_4,f_3$ with PGDI \eqref{eq:pgdi} and a final pixel cell, giving $\ell_i^{\mathrm{main}},\ell_i^{\mathrm{aux2}},\ell_i^{\mathrm{aux3}}$
+\ENDFOR
+\STATE merge each head with MPEF \eqref{eq:mpef}, \eqref{eq:mpefout}
+\end{algorithmic}
+\end{algorithm}
+
+\section{Analysis}
+\label{sec:analysis}
+\begin{proposition}[Pixel cell is nonexpansive in the features]
+\label{prop:pix}
+For fixed proxies, $\|\mathcal{P}(x_1)-\mathcal{P}(x_2)\|\le\|W\|\,\|x_1-x_2\|$ pointwise in each pixel, and the gate satisfies $|\partial g/\partial\theta|\le\tfrac14|\partial\FS_{\mathrm{nn}}/\partial\theta|$ for $\theta\in\{\alpha,h,m\}$.
+\end{proposition}
+\begin{proof}
+The gate lies in $(0,1)$, so $|g\,Wx_1-g\,Wx_2|\le|W(x_1-x_2)|$. Also $\sg'\le 1/4$, and the chain rule gives the second claim.
+\end{proof}
+The latent cell has no such bound. Its ratio $R/(D+\varepsilon)$ has derivative $-R/(D+\varepsilon)^2$ with respect to $D$, which is unbounded as the softplus output $D$ approaches zero. A stability guarantee therefore covers the pixel cell but not the latent cells. An early Bijie run in our records diverged to non finite values before the final configuration was adopted, and we did not isolate its cause.
+
+\begin{proposition}[Variational identity]
+\label{prop:var}
+For $\FE\in\mathbb{R}^n$ and the simplex $\Delta^{n-1}$, $\max_{w\in\Delta}\{w^\top\FE+H(w)\}$ is attained uniquely at $w^\star=\mathrm{softmax}(\FE)$, where $H$ is the Shannon entropy.
+\end{proposition}
+\begin{proof}
+With $Z=\sum_i e^{\FE_i}$ one has $w^\top\FE+H(w)=\log Z-\mathrm{KL}(w\|w^\star)$. The divergence is non negative and zero only at $w=w^\star$ \cite{cover2006elements,boyd2004convex,jaynes1957information}.
+\end{proof}
+
+\begin{proposition}[MPEF routing is confined]
+\label{prop:conf}
+Because $\FS_{\mathrm{nn}}>0$, the failure energy lies in $[0,1)$. For two paths, $w_A=\sg(\FE_A-\FE_B)\in(\sg(-1),\sg(1))\approx(0.269,0.731)$, and the routing entropy is at least $H(\sg(1))\approx0.582$ nats compared with the maximum $\ln 2\approx0.693$.
+\end{proposition}
+\begin{proof}
+$\FS_{\mathrm{nn}}>0$ gives $1-\FS_{\mathrm{nn}}<1$, and the rectifier gives $\FE\ge 0$. A two entry softmax equals the logistic function of the difference, which lies in $(-1,1)$.
+\end{proof}
+Proposition~\ref{prop:conf} has three consequences. The entropy regularizer can reduce the routing entropy by at most $0.111$ nats, so with weight $10^{-3}$ its effect is small. The routing cannot select a path, only tilt a blend, and the learned $1\times1$ correction in \eqref{eq:mpefout} does the remaining work. And since both mappers in \eqref{eq:proxy} start from the same initialization and read the same inputs, $\FE_A=\FE_B$ at initialization and the routing starts as an exact average.
+
+\begin{proposition}[Inactive routing at unit materials]
+\label{prop:dead}
+Let $c=\phi=\gamma=w_m=1$, which is the initialization of MPEF, and let $\kappa=(\sqrt2-1)/2$. Then $\FS_{\mathrm{nn}}<1$ at a pixel only if $\kappa h>1-m-\varepsilon$. If this fails at every pixel of both paths, then $\FE\equiv0$, the routing weight equals $1/2$ everywhere, $\mathcal{R}=\ln2$ is constant, and the loss has zero gradient with respect to the MPEF materials.
+\end{proposition}
+\begin{proof}
+$\FS_{\mathrm{nn}}<1$ is equivalent to $h\cos\alpha(\sin\alpha-\cos\alpha)>1-m-\varepsilon$. Since $\cos\alpha(\sin\alpha-\cos\alpha)=\tfrac{\sqrt2}{2}\sin(2\alpha-\pi/4)-\tfrac12\le\kappa$, the condition requires $\kappa h>1-m-\varepsilon$. If it fails, then $\FS_{\mathrm{nn}}\ge1$, the rectifier in \eqref{eq:mpef} returns zero with zero derivative, equal energies give equal weights, and the materials enter the output only through $\FE$.
+\end{proof}
+
+\begin{table}[!t]
+\caption{Routing check on retained checkpoints, using about 120 validation images each. FE is the failure energy of the main MPEF module.}
+\label{tab:route}
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Checkpoint & max FE (both paths) & range of $w_A$ & max $|\mathrm{material}-1|$\\
+\midrule
+Bijie, B4, $C=64$ & 0 & $[0.5,0.5]$ & 0.002\\
+L4S, compact & 0 & $[0.5,0.5]$ & $<0.001$\\
+L4S, 46M, controlled & 0 & $[0.5,0.5]$ & $<0.001$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_analysis.pdf}
+\caption{(a) With unit materials, failure ($\FS_{\mathrm{nn}}<1$) needs a depth proxy above $4.83(1-m)$ (red region, taken over the most favorable angle). Markers give the largest $h$ and $m$ that the learned proxy mappers of each retained checkpoint can produce for the optical (circle) and DEM (square) paths, and all lie outside the red region. (b) Validation F1 of the controlled Landslide4Sense ablation after a five epoch moving mean. The full model reaches a plateau of about 0.5 and decays slowly.}
+\label{fig:analysis}
+\end{figure*}
+Table~\ref{tab:route} and Fig.~\ref{fig:analysis} show that the condition of Proposition~\ref{prop:dead} holds in all three retained checkpoints. The largest depth and moisture proxies that the learned mappers can produce stay outside the failure region, with the Bijie DEM path closest at a margin of about 0.15 in $h$, the failure energy is exactly zero at every evaluated pixel, the routing weight is exactly one half, and the MPEF materials have not moved from their initial value. In the controlled 46M checkpoint the six scalars of the optical mapper are all zero, which makes $\alpha=45^\circ$, $h\approx0.69$ and $m=0.5$ constant maps for that path, so its pixel gate carries no spatial information at that checkpoint. In short, the routing contributes an equal blend plus the learned correction in the trained models, and the entropy term is constant. The effect of the FE rule could therefore not have been observed in any experiment of this paper, and a different monotone function of $\FS_{\mathrm{nn}}$ that does not saturate at $\FS_{\mathrm{nn}}\ge1$ would be needed to test it.
+
+\section{Experiments}
+\label{sec:exp}
+\subsection{Data and metrics}
+Landslide4Sense contains 3799 labeled training patches of $128\times128$ pixels with 14 channels. Its official validation patches carry no labels, so we hold out 10 percent of the training patches (380, seed 42) as validation, of which 220 contain landslide pixels. The Bijie collection has 770 landslide and 2003 background tiles with a DEM. We split each class 70, 20 and 10 percent with seed 42, which gives a validation set of 554 tiles, of which 154 contain landslides. All inputs are resized to $256\times256$. Training uses flips, Gaussian noise and local contrast enhancement, and salt and pepper noise on Landslide4Sense.
+
+Our harness computes true positives, false positives and false negatives per image and reports the mean over images of $F_1^{(i)}=(2TP_i+\epsilon)/(2TP_i+FP_i+FN_i+\epsilon)$, with $\epsilon=10^{-6}$. IoU, precision, recall and accuracy are defined in the same way. An empty prediction on an empty mask therefore scores one. We call this the image averaged score. Since 72 percent of the Bijie validation tiles are background, it is more favorable than pooled pixel scores. We therefore also report pooled pixel $F_1$, the image averaged score on landslide tiles only, and image level detection with a 20 pixel minimum. All scores are taken at the best validation epoch of a single run, on the same split that is used for selection. There is no held out test set, and this applies to every model in the tables.
+
+\subsection{Protocols}
+We keep three protocols apart. In the cluster protocol, the logged final runs were trained on a cluster node. The Landslide4Sense run used the full model, an EfficientNet B4 backbone and batch size 32. The logged record of the Bijie run lists an EfficientNet B0 backbone, batch size 4, and Tversky weights recorded as 0.7 and 0.3, and the weights of both runs were not retained. In the local retrain protocol, we retrained and kept checkpoints: a Bijie model with the default B4 configuration (3.0M trainable parameters, 122.7M in total, 100 epochs, batch 4) and a compact Landslide4Sense model (EfficientNet B0, $C=32$, 0.96M trainable, 94.4M in total, 40 epochs, batch 2). We re evaluated these checkpoints with our metric code, which reproduced the logged scores to three decimals. In the controlled ablation protocol, all variants use a fusion width of 288 (46.0M trainable parameters, 165.7M in total), 100 epochs, a constant learning rate and one seed on a single 12 GB GPU, mostly at batch size 1 with activation checkpointing. The eleven baselines come from the harness of our earlier study under the same splits and metric.
+
+\subsection{Comparison with baselines}
+\begin{table}[!t]
+\caption{Image averaged validation scores at the best epoch (cluster protocol for PS GPLNet, as logged). Baseline rows come from the same harness and splits. The last column is the best epoch.}
+\label{tab:main}
+\centering\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\input{tables/baselines.tex}
+\end{table}
+Table~\ref{tab:main} lists the results. On Landslide4Sense the logged PS GPLNet run has F1 of 0.736 against 0.710 for DeepLabV3+ and 0.680 for UNet. On Bijie the logged value is 0.933, against 0.927 for DeepLabV3+. These margins are small, they come from one run each, and the Bijie margin of 0.006 is within the epoch to epoch fluctuation reported below. We therefore describe the model as competitive with the strongest baselines and not as better than them. The baselines are DeepLabV3+ \cite{chen2018deeplab}, UNet \cite{ronneberger2015unet}, TransUNet \cite{chen2021transunet}, LinkNet \cite{chaurasia2017linknet}, RMAUNet \cite{pham2025rmaunet}, EMRHRNet \cite{jin2024emrhrnet}, DEPUNet \cite{li2025improvedunet}, GMNet \cite{wang2024gmnet}, ShapeFormer \cite{lv2023shapeformer}, and two dual stream networks, a plain dual stream UNet and a gated variant in the style of \cite{wang2024gdsnet,islam2025digate}. All of them are implemented in one harness from the published descriptions, with the same splits, loss family and metric code, and none uses released weights. The single stream models read optical bands only, namely RGB on Bijie and on Landslide4Sense, with the additions of shortwave infrared for UNet and of near infrared in place of red for DeepLabV3+ on Landslide4Sense, whereas the two dual stream models and PS GPLNet also read the topographic stream. The comparison therefore mixes architecture and input differences. LinkNet was run on Landslide4Sense only.
+
+\subsection{Stricter metrics on retained checkpoints}
+\begin{table}[!t]
+\caption{Re evaluation of retained checkpoints under several metric definitions.}
+\label{tab:strict}
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Bijie (B4, $C{=}64$)} & \multicolumn{2}{c}{L4S (compact)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Metric & F1 & IoU & F1 & IoU\\
+\midrule
+Image averaged (harness) & 0.912 & 0.886 & 0.693 & 0.617\\
+Pooled pixels & 0.759 & 0.612 & 0.719 & 0.561\\
+Landslide images only & 0.722 & 0.628 & 0.593 & 0.461\\
+\midrule
+Image detection sensitivity & \multicolumn{2}{c}{0.877} & \multicolumn{2}{c}{0.918}\\
+Image detection specificity & \multicolumn{2}{c}{0.985} & \multicolumn{2}{c}{0.856}\\
+\bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:strict} shows how much the metric definition matters. On Bijie the image averaged F1 of 0.912 corresponds to a pooled pixel F1 of 0.759 and an F1 of 0.722 on the 154 tiles that contain landslides, because 98.5 percent of the 400 background tiles receive an empty prediction and score one. On Landslide4Sense the pooled score is slightly higher than the image averaged score. Absolute numbers should therefore not be compared with published scores that use pooled or per class definitions, and all comparisons here are between models evaluated in the same way.
+
+\subsection{Controlled ablation}
+\begin{table*}[!t]
+\caption{Controlled ablation of every variant on both datasets (46.0M trainable parameters, one seed). Metrics are at the best validation epoch. Late mean is the mean validation F1 over the last 50 epochs with its standard deviation across epochs, given because the validation F1 fluctuates. $\Delta$F1 is against the full model of this protocol. Bs is the batch size. The full model was not run on Bijie at this protocol, and the Bijie rows with batch size 1 are not comparable with those at batch size 2.}
+\label{tab:abl}
+\centering\scriptsize
+\setlength{\tabcolsep}{3.2pt}
+\input{tables/ablation_combined.tex}
+\end{table*}
+Table~\ref{tab:abl} reports the nine variants on Landslide4Sense and the eight that were run on Bijie. The full model of this protocol reaches F1 of 0.568 on Landslide4Sense at epoch 10 and then decays under the constant learning rate, with a standard deviation of about 0.03 across epochs, so differences of a few hundredths are not resolved. Two effects are larger than that spread. Removing the Prithvi stream lowers the best F1 by 0.214 and the late epoch mean by 0.137, and removing the complementary modality bridge lowers them by 0.053 and 0.078. Removing MAO GeoEGCA lowers the best F1 by 0.042 and the late mean by 0.021. The variants without the factor of safety gate, without MPEF routing and without the PGDI latent cell are within 0.003 of the full model on the best epoch, and without the gate or routing the late mean is higher than for the full model. Removing TTEB or the second path raises the best F1 by 0.03, but lowers the late mean by 0.02. The training curves of all runs are in Supplement S5.
+
+We read this as follows. The foundation stream and the bridge carry measurable gains under this protocol. The physics specific components, the pixel gate, the routing and the latent injection, are not distinguishable from their removal at this budget. For the routing this is expected from Proposition~\ref{prop:dead}, because the routing is an equal blend in the trained models. This does not show that they are useless, because one seed with this fluctuation cannot detect effects of the order of 0.02, and because the full model of this protocol is far below the cluster result of Table~\ref{tab:main}, which shows that the protocol itself is weak. It also means that we do not claim a benefit from the mechanics beyond what is reported here.
+
+On Bijie, four variants trained at batch size 2 (no TTEB, no Prithvi, path A only, and no PGDI latent cell) reach best F1 between 0.813 and 0.876, while the four variants trained at batch size 1 (no FS gate, no MPEF routing, no CMB and no MAO GeoEGCA) stayed near 0.2 or collapsed after an early peak. Three of the four batch 1 rows show precision near 0.2 with recall above 0.95, which means that those networks labeled almost every pixel as landslide, and the no CMB row is an early transient at epoch 2 followed by the same collapse. We attribute the second group to the batch size and not to the removed modules, so the Bijie rows of Table~\ref{tab:abl} are not interpretable as module effects.
+
+\subsection{Qualitative results}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{qual_l4s.jpg}
+\caption{Landslide4Sense validation samples drawn at random (fixed seed, no selection). Rows: optical composite, ground truth, prediction at threshold 0.5, and probability heatmap over the optical image (red for high probability). Model: compact full model, best F1 0.693 (Table~\ref{tab:strict}).}
+\label{fig:qual_l4s}
+\end{figure*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{qual_bijie_best.jpg}
+\caption{Bijie validation samples, same layout as Fig.~\ref{fig:qual_l4s}. The ten tiles shown are the landslide tiles of the validation split with the highest image F1 (0.934 to 0.963), ordered by score, among the 154 that contain a landslide. Model: default B4 full model, best image averaged F1 0.912 (Table~\ref{tab:strict}).}
+\label{fig:qual_bijie}
+\end{figure*}
+Figure~\ref{fig:qual_l4s} shows ten random validation samples of Landslide4Sense, and Fig.~\ref{fig:qual_bijie} shows the ten highest scoring landslide tiles of Bijie. The compact Landslide4Sense model detects all four patches of the draw that contain landslides, with per patch F1 between 0.59 and 0.84, and predicts no pixels on the six background patches, although it overestimates the scar area by about 18 percent and its masks of small fragmented scars are coarse. On the ten Bijie tiles the predicted area is within about 10 percent of the true area in every case, and the predicted contours follow the outline of the scar, with smooth and slightly rounded boundaries and no false regions elsewhere in the tile. The tiles cover bare scars in forest, scars beside roads and scars next to farmland, and the scars are large and spectrally distinct from their surroundings. Over all 154 landslide tiles of the validation split, 96 reach an image F1 above 0.8, and the mean is the landslide only score of 0.722 in Table~\ref{tab:strict}. Per sample counts are listed in Supplement S6.
+
+\subsection{Limitations}
+The evidence has seven limits. The ablation uses a single seed, and its full model peaks early and then degrades, which signals optimization instability under batch size 1 and a constant learning rate. The headline results come from runs whose weights were not retained, and the logged configuration of the Bijie run differs from that of the Landslide4Sense run. All scores are best epoch values on the selection split. The Bijie ablation is confounded by batch size. The baselines of Table~\ref{tab:main} are our own implementations and most of them read optical data only. The proxies are learnable codes and not calibrated geotechnical quantities. Finally, the latent cells have no Lipschitz bound, and one early run diverged. The claim that mechanics improves segmentation is therefore not established by this study. What is established is the derivation and its properties, the architecture, the analysis of the routing, and the finding that the foundation stream and the bridge contribute most.
+
+\section{Conclusion}
+We derived a bounded positive neural factor of safety, built a multimodal segmentation network around it, and analyzed its routing rule. The network is competitive with strong baselines under the image averaged score of our harness. The controlled ablation attributes the measurable gain to the foundation stream and the modality bridge, and it does not resolve a benefit from the factor of safety gate, the routing, or the latent injection. The analysis also shows that the failure energy routing is inactive in all retained checkpoints, so it is not tested by our experiments. A multiseed study with a learning rate schedule, a routing function that does not saturate, pooled and boundary metrics on all baselines, and a repeat of the Bijie ablation at batch size 2 are the next steps.
+
+\section*{Data and Code Availability}
+Landslide4Sense, Bijie and the Prithvi EO 2.0 weights are public. The model code, training and evaluation scripts, epoch level logs and the scripts that produce every table and figure are supplied as supplementary files together with a README, and the supplementary PDF contains the extended derivation and tables. The weights of the two logged cluster runs were not retained.
+
+\section*{Acknowledgment}
+The authors thank CSIR 4PI for computing resources.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

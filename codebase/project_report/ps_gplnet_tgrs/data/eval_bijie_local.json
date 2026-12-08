@@ -1,0 +1,34 @@
+{
+ "n_images": 554,
+ "n_images_with_landslide": 154,
+ "checkpoint": "/home/user/Desktop/Deep_learning_projects/4PI/Landslide_segmentation/codebase/Geo_physics_equation_derived_model/from_first_steps/outputs_tpami_local_bijie/checkpoint/best.pt",
+ "meta": {
+  "epoch": 98,
+  "best_f1": 0.9122711207798059
+ },
+ "protocol_imagewise_mean": {
+  "acc": 0.9883329272270203,
+  "precision": 0.953228235244751,
+  "recall": 0.9272475242614746,
+  "f1": 0.9119457602500916,
+  "iou": 0.885671079158783
+ },
+ "pooled_pixels": {
+  "precision": 0.8582520127095488,
+  "recall": 0.6805076217693761,
+  "f1": 0.7591140590915398,
+  "iou": 0.6117516800422348
+ },
+ "landslide_images_only_imagewise_mean": {
+  "f1": 0.7221944332122803,
+  "iou": 0.6276741027832031
+ },
+ "background_images": {
+  "n": 400,
+  "fraction_with_zero_predicted_pixels": 0.9850000143051147
+ },
+ "image_level_detection_min20px": {
+  "sensitivity": 0.8766233921051025,
+  "specificity": 0.9850000143051147
+ }
+}

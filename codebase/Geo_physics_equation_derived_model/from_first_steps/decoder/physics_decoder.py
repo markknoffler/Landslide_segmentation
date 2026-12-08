@@ -20,9 +20,16 @@ class _Up(nn.Module):
 
 
 class PhysicsDecoder(nn.Module):
-    def __init__(self, channels: int = 64, n_classes: int = 1, mechanistic_gating: bool = True):
+    def __init__(
+        self,
+        channels: int = 64,
+        n_classes: int = 1,
+        mechanistic_gating: bool = True,
+        use_pgdi: bool = True,
+    ):
         super().__init__()
         self.mechanistic_gating = mechanistic_gating
+        self.use_pgdi = use_pgdi
         self.latent4 = LatentMechanisticCell(channels)
         self.latent3 = LatentMechanisticCell(channels)
         self.latent2 = LatentMechanisticCell(channels)
@@ -30,10 +37,10 @@ class PhysicsDecoder(nn.Module):
         self.up2 = _Up(channels)
         self.up1 = _Up(channels)
         self.up0 = _Up(channels)
-        self.pgdi3 = PhysicsGatedDecoderInjection(channels)
-        self.pgdi2 = PhysicsGatedDecoderInjection(channels)
-        self.pgdi1 = PhysicsGatedDecoderInjection(channels)
-        self.pgdi0 = PhysicsGatedDecoderInjection(channels)
+        self.pgdi3 = PhysicsGatedDecoderInjection(channels, use_latent=use_pgdi)
+        self.pgdi2 = PhysicsGatedDecoderInjection(channels, use_latent=use_pgdi)
+        self.pgdi1 = PhysicsGatedDecoderInjection(channels, use_latent=use_pgdi)
+        self.pgdi0 = PhysicsGatedDecoderInjection(channels, use_latent=use_pgdi)
         self.aux2_head = nn.Conv2d(channels, n_classes, kernel_size=1)
         self.aux3_head = nn.Conv2d(channels, n_classes, kernel_size=1)
         self.pixel_out = PixelMechanisticCell(channels, channels, mechanistic_gating=mechanistic_gating)

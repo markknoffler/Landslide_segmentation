@@ -12,6 +12,7 @@ from typing import List, Literal, Optional
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
 _WEIGHT_NAMES = ("Prithvi_EO_V2_100M_TL.pt", "pytorch_model.bin")
 _REPO_ID = "ibm-nasa-geospatial/Prithvi-EO-2.0-100M-TL"
@@ -188,8 +189,10 @@ class PrithviFoundationEncoder(nn.Module):
         snapshot_dir: Optional[str | Path] = None,
         block_indices: Optional[List[int]] = None,
         input_normalization: Literal["eo_multispectral", "observed_rasters"] = "observed_rasters",
+        activation_checkpoint: bool = False,
     ):
         super().__init__()
+        self.activation_checkpoint = bool(activation_checkpoint)
         snapshot_dir = resolve_prithvi_snapshot(snapshot_dir)
         print(f"Using Prithvi snapshot: {snapshot_dir}")
         PrithviMAE = _load_prithvi_class(snapshot_dir)
@@ -264,6 +267,11 @@ class PrithviFoundationEncoder(nn.Module):
         return prepared
 
     def forward(self, x: torch.Tensor) -> list[torch.Tensor]:
+        if self.activation_checkpoint and self.training:
+            return checkpoint(self._forward_body, x, use_reentrant=False)
+        return self._forward_body(x)
+
+    def _forward_body(self, x: torch.Tensor) -> list[torch.Tensor]:
         if x.shape[1] != 6:
             raise ValueError(f"PrithviFoundationEncoder expects 6 channels, got {x.shape[1]}")
 

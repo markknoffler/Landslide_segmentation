@@ -9,6 +9,7 @@ import timm
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
 from decoder import DualPhysicsDecoder
 from encoders import PhysicsEncoder
@@ -277,6 +278,8 @@ class GeoPhysicsLandslideNet(nn.Module):
         use_prithvi: bool = True,
         mpef_mode: str = "mpef",
         path_mode: str = "dual",
+        use_pgdi: bool = True,
+        activation_checkpoint: bool = False,
     ):
         super().__init__()
 
@@ -300,6 +303,8 @@ class GeoPhysicsLandslideNet(nn.Module):
         self.use_tteb = bool(use_tteb)
         self.mpef_mode = mpef_mode
         self.path_mode = path_mode
+        self.use_pgdi = bool(use_pgdi)
+        self.activation_checkpoint = bool(activation_checkpoint)
         fusion_ch = int(fusion_channels)
         if fusion_ch < 16:
             raise ValueError("fusion_channels must be >= 16")
@@ -371,6 +376,7 @@ class GeoPhysicsLandslideNet(nn.Module):
                 lora_rank=lora_rank,
                 snapshot_dir=prithvi_snapshot,
                 input_normalization="observed_rasters",
+                activation_checkpoint=self.activation_checkpoint,
             )
             self.fm_align = nn.ModuleList(
                 [
@@ -413,6 +419,7 @@ class GeoPhysicsLandslideNet(nn.Module):
                     fusion_ch,
                     attn_chunk_size=tteb_attn_chunk,
                     attn_low_res_max=tteb_attn_low_res_max,
+                    activation_checkpoint=self.activation_checkpoint,
                 )
                 for _ in self.TTEB_LEVELS
             ]
@@ -425,6 +432,7 @@ class GeoPhysicsLandslideNet(nn.Module):
             mechanistic_gating=mechanistic_gating,
             mpef_mode=mpef_mode,
             path_mode=path_mode,
+            use_pgdi=self.use_pgdi,
         )
 
     def _align_legacy_level(self, legacy_pyramid: list[torch.Tensor], ref: torch.Tensor, level_i: int) -> torch.Tensor:
@@ -494,8 +502,12 @@ class GeoPhysicsLandslideNet(nn.Module):
 
         alpha_r, h_r, m_r = self.proxy_rgb(slope, dem_norm, ndvi)
         alpha_d, h_d, m_d = self.proxy_dem(slope, dem_norm, ndvi)
-        phys_rgb = self.enc_phys_rgb(x1, alpha_r, h_r, m_r)
-        phys_dem = self.enc_phys_dem(dem, alpha_d, h_d, m_d)
+        if self.activation_checkpoint and self.training:
+            phys_rgb = checkpoint(self.enc_phys_rgb, x1, alpha_r, h_r, m_r, use_reentrant=False)
+            phys_dem = checkpoint(self.enc_phys_dem, dem, alpha_d, h_d, m_d, use_reentrant=False)
+        else:
+            phys_rgb = self.enc_phys_rgb(x1, alpha_r, h_r, m_r)
+            phys_dem = self.enc_phys_dem(dem, alpha_d, h_d, m_d)
         p_rgb, p_dem = self._hybrid_pyramids(rgb_feats, dem_feats, phys_rgb, phys_dem)
 
         if self.use_tteb:

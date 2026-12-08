@@ -30,13 +30,14 @@ class DualPhysicsDecoder(nn.Module):
         mechanistic_gating: bool = True,
         mpef_mode: str = "mpef",
         path_mode: str = "dual",
+        use_pgdi: bool = True,
     ):
         super().__init__()
         if path_mode not in {"dual", "path_a"}:
             raise ValueError(f"Unknown path_mode: {path_mode}")
         self.path_mode = path_mode
-        self.decoder_a = PhysicsDecoder(channels, n_classes, mechanistic_gating)
-        self.decoder_b = PhysicsDecoder(channels, n_classes, mechanistic_gating)
+        self.decoder_a = PhysicsDecoder(channels, n_classes, mechanistic_gating, use_pgdi=use_pgdi)
+        self.decoder_b = PhysicsDecoder(channels, n_classes, mechanistic_gating, use_pgdi=use_pgdi)
         self.bn_proj_a = nn.Sequential(
             nn.Conv2d(bottleneck_ch, channels, kernel_size=1, bias=False),
             _ln2d(channels),

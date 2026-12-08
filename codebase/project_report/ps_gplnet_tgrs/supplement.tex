@@ -1,0 +1,307 @@
+\documentclass[journal]{IEEEtran}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs,multirow,array,tabularx}
+\usepackage{cite}
+\usepackage{microtype}
+\usepackage{xr}
+\externaldocument[M-]{main}
+\graphicspath{{figures/}}
+\hyphenpenalty=10000 \exhyphenpenalty=10000 \tolerance=9999 \emergencystretch=3em
+\newtheorem{proposition}{Proposition}
+\newcommand{\FS}{\mathrm{FS}}
+\newcommand{\FE}{\mathrm{FE}}
+\newcommand{\ReLU}{\mathrm{ReLU}}
+\newcommand{\sg}{\sigma}
+\newcommand{\mref}[1]{\ref{M-#1}}
+\newcommand{\meq}[1]{(\ref{M-#1})}
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thesubsection}{S\arabic{section}.\arabic{subsection}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+
+\begin{document}
+
+\title{Supplementary Material for Factor of Safety Cells and Equilibrium Path Routing for Multimodal Landslide Segmentation with a Geospatial Foundation Model Stream}
+\author{Samreedh~Bhuyan and Anil~Earnest}
+\markboth{IEEE TRANSACTIONS ON GEOSCIENCE AND REMOTE SENSING, SUPPLEMENTARY MATERIAL}{Bhuyan and Earnest: Supplementary Material}
+\maketitle
+
+This supplement accompanies the main paper. Section S1 gives the complete derivation of the neural factor of safety from the classical infinite slope formula, with every algebraic step, the proof of the error bound, a worked numerical example and a numerical check over a grid of soils. Section S2 collects the exact derivatives and the proof details of the analysis propositions. Section S3 specifies the modules, Section S4 lists the three experimental protocols with their provenance, Section S5 gives further ablation material including the training curves of all runs, Section S6 lists the per sample scores of the qualitative figures, Section S7 reports the learned proxy parameters, Section S8 is the reproducibility statement, and Section S9 shows the neural schema at full size. Equation, table, figure and proposition numbers without the letter S refer to the main paper.
+
+\section{Derivation of the neural factor of safety}
+\label{sec:S1}
+
+\subsection{Forces and stresses on an infinite slope}
+Consider a slab of vertical thickness $z$ resting on a plane slip surface inclined at $\alpha$ to the horizontal, with a unit width perpendicular to the page and a length $L$ along the slope. The slab has volume $zL\cos\alpha$ per unit width, since the horizontal extent of the slope length is $L\cos\alpha$, and it carries the weight $W=\gamma zL\cos\alpha$ for a saturated unit weight $\gamma$. Resolving $W$ along and across the slip plane gives the shear force $W\sin\alpha$ and the normal force $W\cos\alpha$. Dividing by the slip area $L$ gives the driving shear stress and the total normal stress,
+\begin{equation}
+\tau=\gamma z\sin\alpha\cos\alpha,\qquad \sigma=\gamma z\cos^2\alpha.
+\label{eq:s_stress}
+\end{equation}
+For seepage parallel to the slope, the equipotential lines are perpendicular to the slope. If the water table lies at a height $mz$ above the slip plane, measured vertically, the pressure head at the plane is $mz\cos\alpha$ and the pore pressure is $u=\gamma_w mz\cos^2\alpha$, where $\gamma_w$ is the unit weight of water and $m\in[0,1]$ is the saturated fraction of the slab. The Mohr Coulomb criterion with effective cohesion $c'$ and effective friction angle $\phi'$ gives the available shear strength $\tau_f=c'+(\sigma-u)\tan\phi'$ \cite{skempton1957stability,taylor1948soil,terzaghi1943theoretical,duncan2014soil}. The factor of safety is the ratio of the available strength to the driving stress,
+\begin{equation}
+\FS_{\mathrm{cl}}=\frac{\tau_f}{\tau}=\frac{c'+(\gamma-m\gamma_w)\,z\cos^2\alpha\,\tan\phi'}{\gamma z\sin\alpha\cos\alpha}.
+\label{eq:s_fscl}
+\end{equation}
+For $c'=0$ and $m=0$ this reduces to $\tan\phi'/\tan\alpha$, the limit equilibrium angle of a dry cohesionless slope. The expression \eqref{eq:s_fscl} is the starting point of the derivation, and it equals \meq{eq:fscl} of the main paper.
+
+\subsection{Why the classical expression cannot be used directly as a neuron}
+Three properties make \eqref{eq:s_fscl} unsuitable as a differentiable unit inside a segmentation network. First, the pore pressure enters through the difference $\gamma-m\gamma_w$ in the numerator. If $c'$, $\gamma$, $\gamma_w$ and $\phi'$ are free parameters, the numerator can become negative or vanish, and the ratio then has no meaning as a safety factor. Second, the angle $\alpha$, the depth $z$ and the saturation $m$ are physical measurements, while the feature maps of a network after the first strided convolution are not in a geodetic frame. Third, the tangent of a learned angle is unbounded near a right angle, so a free parameterization of $\phi'$ produces unbounded gradients. The five steps below remove these obstacles in a controlled order, and we state at each step whether it is an identity, an approximation with a known error, or a modelling choice.
+
+\subsection{Step 1, grouping the terms (identity)}
+Define the driving shear $A=\gamma z\sin\alpha\cos\alpha$, the dry resistance $B=c'+\gamma z\cos^2\alpha\tan\phi'$, and the hydrological loss $C=m\gamma_w z\cos^2\alpha\tan\phi'$. Then $\tau_f=B-C$, and $\FS_{\mathrm{cl}}=(B-C)/A$. Define the dry factor of safety $\FS_0=B/A$ and the water ratio $x=C/B$. Since $C$ is the part of the frictional strength that pore pressure removes, $0\le x<1$ for every slope for which the strength stays positive. Then
+\begin{equation}
+\FS_{\mathrm{cl}}=\frac{B}{A}\Big(1-\frac{C}{B}\Big)=\FS_0\,(1-x).
+\label{eq:s_group}
+\end{equation}
+
+\subsection{Step 2, moving water to the denominator (identity)}
+From $\FS_{\mathrm{cl}}\,A=B-C$ add $C$ to both sides to obtain $\FS_{\mathrm{cl}}A+C=B$, and divide by $\FS_{\mathrm{cl}}>0$. This gives $A+C/\FS_{\mathrm{cl}}=B/\FS_{\mathrm{cl}}$ and therefore
+\begin{equation}
+\begin{gathered}
+\FS_{\mathrm{cl}}=\frac{B}{A+C/\FS_{\mathrm{cl}}}=\frac{B}{A+\omega\,m},\\
+\omega=\frac{\gamma_w z\cos^2\alpha\,\tan\phi'}{\FS_{\mathrm{cl}}}.
+\end{gathered}
+\label{eq:s_fixed}
+\end{equation}
+This is exact for every $B>C$. The interpretation is that the strength that water removes can equally be seen as an additional driving term $\omega m$ in the denominator. Every quantity in \eqref{eq:s_fixed} is now non negative for non negative parameters, so the ratio is positive without any constraint between $c'$, $\gamma$ and $\gamma_w$, which removes the first obstacle. The coefficient $\omega$ depends on $\FS_{\mathrm{cl}}$, so \eqref{eq:s_fixed} is an implicit relation and not yet a formula.
+
+\subsection{Step 3, closing the water coefficient (first order approximation)}
+Replace $\FS_{\mathrm{cl}}$ inside $\omega$ by the dry value $\FS_0=B/A$. This gives the explicit coefficient
+\begin{equation}
+\kappa_w=\frac{\gamma_w z\cos^2\alpha\,\tan\phi'}{\FS_0}=\gamma_w z\cos^2\alpha\,\tan\phi'\,\frac{A}{B},
+\end{equation}
+and the closed form $\FS_1=B/(A+\kappa_w m)$. Since $\kappa_w m=A\,C/B=Ax$, one has $\FS_1=B/(A(1+x))=\FS_0/(1+x)$. Comparing with \eqref{eq:s_group} gives the relative error
+\begin{equation}
+\frac{\FS_1-\FS_{\mathrm{cl}}}{\FS_{\mathrm{cl}}}=\frac{1}{(1+x)(1-x)}-1=\frac{x^2}{1-x^2}.
+\label{eq:s_err}
+\end{equation}
+The error is non negative, so $\FS_1\ge\FS_{\mathrm{cl}}$ and the closure overestimates the safety factor, which is the non conservative direction. It vanishes quadratically as $x\to0$ and equals $1/8$ at $x=1/3$, $1/3$ at $x=1/2$ and diverges as $x\to1$, which is the regime where the strength is nearly lost. Equivalently, $1/(1-x)=1+x+x^2+\cdots$ is truncated after the linear term in the series for the stress $1/\FS_{\mathrm{cl}}=(A/B)/(1-x)$, since $1/\FS_1=(A/B)(1+x)$.
+
+\subsection{Step 4, learnable materials (modelling choice)}
+In the neural cell the physical products that appear in $A$, $B$ and $\kappa_w$ are replaced by independent positive parameters: $c'\to c$, $\gamma\tan\phi'\to\phi$, $\gamma\to\gamma$, $z\to h$ and $\kappa_w\to w_m$. The merged product $\phi=\gamma\tan\phi'$ also removes the tangent of the learned friction angle, which resolves the third obstacle, and the dry cohesionless limit recovers $\tan\phi'/\tan\alpha=(\phi/\gamma)\cot\alpha$ as shown in Proposition~\mref{prop:surrogate}. The coefficient $w_m$ is a constant, whereas $\kappa_w$ varies with $\alpha$, $z$ and $\phi'$ in the classical expression. This is the only place where information is lost in a systematic way, and Section~S1.9 measures it. Each parameter is obtained from an unconstrained weight $w$ by $\mathrm{pos}(w)=\exp(\mathrm{clip}(w;-8,8))$, which guarantees positivity and finiteness. A small constant $\varepsilon=10^{-6}$ is added to the denominator.
+
+\subsection{Step 5, bounded inputs from feature maps (modelling choice)}
+The slope angle, the depth and the saturation of a pixel are produced from terrain inputs by monotone bounded maps (Eq.~\meq{eq:proxy}), $\alpha=\tfrac{\pi}{2}\sg(w_\alpha s+b_\alpha)$ from the slope channel $s$, $m=\sg(w_v v+b_v)$ from the vegetation index $v$, and $h=\mathrm{softplus}(w_h d+b_h)+10^{-4}$ from the normalized elevation $d$. They keep $\alpha\in[0,\pi/2]$, $m\in(0,1)$ and $h>0$, which is the domain on which Steps 1 to 4 hold. For the latent cells in deeper layers there is no geodetic frame, so the angle is dropped and the cell keeps the ratio skeleton of a resistance over a driving term, Eq.~\meq{eq:latent}, with both terms produced by softplus projections of the features. The result of Steps 1 to 5 is Eq.~\meq{eq:fsnn},
+\begin{equation}
+\FS_{\mathrm{nn}}(\alpha,h,m)=\frac{c+\phi\,h\cos^2\alpha}{\gamma\,h\sin\alpha\cos\alpha+w_m m+\varepsilon}.
+\end{equation}
+Steps 1 to 3 are derived from the classical formula, Steps 4 and 5 are choices that make the quantity learnable. Therefore the surrogate is a physically motivated parametrization and not a calibrated geotechnical model.
+
+\subsection{From the factor of safety to the gate and the failure energy}
+Slope failure is the event $\FS<1$. The pixel gate $g=\sg(\psi-\FS_{\mathrm{nn}})$ is the logistic relaxation of the indicator $\mathbb{1}[\FS_{\mathrm{nn}}<\psi]$ with unit temperature. Its derivative with respect to the factor of safety is $-g(1-g)$, whose magnitude is at most $1/4$, so the gate cannot amplify a perturbation of the factor of safety. The failure energy of the routing module is the hinge $\FE=\ReLU(1-\FS_{\mathrm{nn}})$, which is zero for stable pixels and equals the shortfall of the resistance relative to the driving stress for unstable ones, since $1-\FS_{\mathrm{nn}}=(D-N)/D$ in terms of the numerator $N$ and the denominator $D$ of the cell. The softmax of two such energies is the maximizer of an entropy regularized linear functional (Proposition~\mref{prop:var}).
+
+\subsection{Worked example and numerical check}
+Take $c'=5$ kPa, $\phi'=30^\circ$, $\gamma=19$ kN/m$^3$, $\gamma_w=9.81$ kN/m$^3$, $z=2$ m, $\alpha=30^\circ$ and $m=0.5$. Table~\ref{tab:s_example} lists the quantities of Steps 1 to 4. The identity \eqref{eq:s_fixed} is reproduced exactly, the first order closure overestimates the safety factor by 4.1 percent in agreement with \eqref{eq:s_err}, where $x=0.198$ gives $x^2/(1-x^2)=0.041$, and the surrogate with the shared coefficient found below is 2.6 percent above the classical value.
+\begin{table}[!t]
+\caption{Worked example of the derivation. Stresses are in kPa.}
+\label{tab:s_example}
+\centering\scriptsize
+\begin{tabular}{lcc}
+\toprule
+Quantity & Symbol & Value\\
+\midrule
+Driving shear & $A$ & 16.454\\
+Dry resistance & $B$ & 21.454\\
+Hydrological loss & $C$ & 4.248\\
+Water ratio & $x=C/B$ & 0.198\\
+Dry factor of safety & $\FS_0$ & 1.304\\
+Classical factor of safety, Eq.~\eqref{eq:s_fscl} & $\FS_{\mathrm{cl}}$ & 1.046\\
+Implicit coefficient, Eq.~\eqref{eq:s_fixed} & $\omega$ & 8.124\\
+Fixed point form $B/(A+\omega m)$ & & 1.046\\
+First order closure & $\FS_1$ & 1.088\\
+Surrogate with shared $w_m=7.07$ & $\FS_{\mathrm{nn}}$ & 1.073\\
+\bottomrule
+\end{tabular}
+\end{table}
+To measure how coarse the single coefficient closure of Step 4 is, we evaluated all combinations of cohesion $c'\in\{2,5,10\}$ kPa, friction angle $\phi'\in\{25,30,35\}^\circ$, depth $z\in\{1,2,4\}$ m, slope $\alpha\in\{12,16,\dots,40\}^\circ$ and saturation $m\in\{0,0.2,\dots,1\}$ with $\gamma=19$ kN/m$^3$, which gives 1296 combinations, all with $C<B$. Table~\ref{tab:s_check} and Fig.~\ref{fig:s_check} give the result. The identity \eqref{eq:s_fixed} holds to machine precision. The first order closure has a median error of 3.5 percent, and its 95th percentile of 24 percent comes from points with a large water ratio, as \eqref{eq:s_err} predicts. The implicit coefficient $\omega$ ranges from 1.8 kPa to 23.8 kPa between the 5th and 95th percentiles, and one shared value of 7.07 kPa, its median, gives a median error of 9.8 percent, a 95th percentile of 40 percent and the same verdict on the failure test $\FS<1$ in 91.5 percent of the cases. A single constant therefore keeps the ordering and most of the failure decisions but not the exact value, which is why $w_m$ is learned per channel in the network and why we do not describe $\FS_{\mathrm{nn}}$ as a calibrated quantity.
+\begin{table}[!t]
+\caption{Numerical check of the derivation on 1296 combinations of soil, depth, slope and saturation.}
+\label{tab:s_check}
+\centering\scriptsize
+\begin{tabular}{lc}
+\toprule
+Quantity & Value\\
+\midrule
+Maximum relative error of identity \eqref{eq:s_fixed} & $2.5\cdot10^{-16}$\\
+Median relative error of first order closure $\FS_1$ & 0.035\\
+95th percentile of the same error & 0.243\\
+Median implicit coefficient $\omega$ (kPa) & 7.07\\
+5th and 95th percentile of $\omega$ (kPa) & 1.80 and 23.76\\
+Median relative error of surrogate with shared $w_m$ & 0.098\\
+95th percentile of the same error & 0.403\\
+Rank correlation of surrogate and classical values & 0.933\\
+Agreement of the tests $\FS<1$ & 0.915\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.9\textwidth]{supp_derivation_check.pdf}
+\caption{Classical against approximate factor of safety for the 1296 grid points, on logarithmic axes, with the line of equality and the failure threshold $\FS=1$ (dashed). (a) The first order closure with its own coefficient $\kappa_w$ at each point. (b) The surrogate with one shared coefficient $w_m$. (c) Distribution of the exact implicit coefficient $\omega$ and the shared value (dashed).}
+\label{fig:s_check}
+\end{figure*}
+
+\section{Exact derivatives and proof details}
+\label{sec:S2}
+
+\subsection{Partial derivatives of the neural factor of safety}
+Let $N=c+\phi h\cos^2\alpha$ and $D=\gamma h\sin\alpha\cos\alpha+w_m m+\varepsilon$. Then
+\begin{align}
+\frac{\partial\FS_{\mathrm{nn}}}{\partial m}&=-\frac{w_m N}{D^2},\\
+\frac{\partial\FS_{\mathrm{nn}}}{\partial h}&=\frac{\phi\cos^2\alpha\,D-N\gamma\sin\alpha\cos\alpha}{D^2},\\
+\frac{\partial\FS_{\mathrm{nn}}}{\partial\alpha}&=-\frac{2\phi h\sin\alpha\cos\alpha\,D+N\gamma h\cos2\alpha}{D^2}.
+\end{align}
+The gate $g=\sg(\psi-\FS_{\mathrm{nn}})$ has $\partial g/\partial\theta=-g(1-g)\,\partial\FS_{\mathrm{nn}}/\partial\theta$ and $g(1-g)\le1/4$, which gives the second claim of Proposition~\mref{prop:pix}. With materials in $[e^{-8},e^{8}]$ and $D\ge\varepsilon$, all three derivatives are finite on a compact domain, but the worst case bound is dominated by $1/\varepsilon^2$ and is far too loose to be informative. At the trained values, which are close to one, the derivatives are of order one.
+
+\subsection{The latent cell has no Lipschitz bound}
+For the ratio $\rho=R/(D+\varepsilon)$ with $R=\mathrm{softplus}(W_R*H)$ and $D=\mathrm{softplus}(W_D*H)$ one has $\partial\rho/\partial D=-R/(D+\varepsilon)^2$, which grows without bound as $D\to0^+$ at fixed $R>0$. The softplus derivative is the logistic function and is at most one. The map $H\mapsto\rho$ is therefore smooth but not globally Lipschitz, and no uniform bound follows from the form of the cell. A bound would need a lower limit on $D$, for example a larger constant in place of $\varepsilon$.
+
+\subsection{Variational identity of the softmax}
+Let $Z=\sum_i e^{\FE_i}$ and $w^\star_i=e^{\FE_i}/Z$. For $w$ in the simplex, $\sum_i w_i\FE_i+H(w)=\sum_i w_i\FE_i-\sum_i w_i\log w_i=\sum_i w_i\log\big(e^{\FE_i}/w_i\big)=\log Z+\sum_i w_i\log(w^\star_i/w_i)=\log Z-\mathrm{KL}(w\|w^\star)$. Gibbs' inequality gives $\mathrm{KL}\ge0$ with equality only at $w=w^\star$, which proves existence and uniqueness of the maximizer \cite{cover2006elements,jaynes1957information,boyd2004convex}.
+
+\subsection{Confinement of the routing weights}
+Because $\FS_{\mathrm{nn}}>0$, the failure energy $\FE=\ReLU(1-\FS_{\mathrm{nn}})$ satisfies $0\le\FE<1$ and the difference of two energies lies in $(-1,1)$. A softmax of two entries equals $w_A=\sg(\FE_A-\FE_B)$, which is monotone, so $w_A\in(\sg(-1),\sg(1))=(0.2689,0.7311)$. The entropy of a two point distribution is $H(w_A)=-w_A\ln w_A-(1-w_A)\ln(1-w_A)$, which decreases away from $1/2$ and is smallest at the boundary, where $H(\sg(1))=0.5822$ nats, compared with $\ln2=0.6931$. The entropy regularizer therefore has a range of $0.111$ nats.
+
+\subsection{The failure energy maximum under unit materials}
+For $c=\phi=\gamma=w_m=1$, $\FS_{\mathrm{nn}}<1$ is equivalent to $h\cos\alpha(\sin\alpha-\cos\alpha)>1-m-\varepsilon$. Using $\sin\alpha\cos\alpha=\tfrac12\sin2\alpha$ and $\cos^2\alpha=(1+\cos2\alpha)/2$ gives $\cos\alpha(\sin\alpha-\cos\alpha)=\tfrac12(\sin2\alpha-\cos2\alpha)-\tfrac12=\tfrac{\sqrt2}{2}\sin(2\alpha-\pi/4)-\tfrac12$, whose maximum $(\sqrt2-1)/2\approx0.2071$ is attained at $\alpha=3\pi/8$. Hence failure needs $h>4.83\,(1-m-\varepsilon)$ at the most favorable angle. Because $h=\mathrm{softplus}(\cdot)+10^{-4}$ and $m=\sg(\cdot)$ are smooth monotone maps of bounded inputs, their largest values over an image follow from the extreme of the input channel, which is how the markers of Fig.~\mref{fig:analysis}(a) were computed.
+
+\section{Module specification}
+\label{sec:S3}
+Table~\ref{tab:spec} gives the shapes for an input of $256\times256$ and fusion width $C$. The EfficientNet B4 channel schedule is $24,32,56,160,448$ at resolutions $128,64,32,16,8$. The physics channel schedule is $\max(8,C/4)$, $\max(8,C/2)$, $C$, $C$, $C$ at $256,128,64,32,16$. The physics and Prithvi levels that feed EfficientNet level $i$ are levels $1,2,3,4,4$.
+\begin{table*}[!t]
+\caption{Module specification for input $256\times256$. Counts in parentheses are the number of instances.}
+\label{tab:spec}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.6cm}}
+\toprule
+Module & Operation & Output\\
+\midrule
+Proxy mapper (2) & Eq.~\meq{eq:proxy}, six scalars each & $(\alpha,h,m)$, $1\times256^2$\\
+EfficientNet B4 (2) & frozen, optical stream 3 channels and DEM stream 1 channel & five maps, $448@8^2$ deepest\\
+Physics encoder (2) & pixel cell, stem, then four blocks of strided convolution, group normalization, ReLU and a latent cell & five maps of $C$ channels, $256^2$ to $16^2$\\
+Prithvi EO 2.0 (1) & 12 blocks, taps at 2, 5, 8, 11, LoRA rank 8 on the query, key, value and output projections, $768\to C$ & five maps of $C$ channels\\
+CMB (10) & Eq.~\meq{eq:cmb}, coherence head $C\to C/4\to1$ & $C$ channels at the EfficientNet scale\\
+MAO GeoEGCA (2) & Eq.~\meq{eq:mao}, 4 heads, depthwise gate & $C@32^2$ and $C@16^2$\\
+TTEB (4) & anchor $3C\to C$, context depthwise on $8C$, stability map, router & $C@128^2$ to $C@16^2$\\
+PGDI (8) & Eq.~\meq{eq:pgdi}, gate $2C\to C\to1$ & $C$ channels at the decoder scale\\
+Decoder (2) & three latent cells, four $\times2$ bilinear upsamplings with convolution, final pixel cell & $1@256^2$ with two auxiliary heads\\
+MPEF (3) & Eqs.~\meq{eq:mpef} and \meq{eq:mpefout}, shared scalar materials & $1@256^2$\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{Protocols and provenance}
+\label{sec:S4}
+Table~\ref{tab:protocols} lists the three protocols. All runs use Adam at $3\cdot10^{-4}$ with weight decay $10^{-4}$, gradient clipping at one, resizing to $256\times256$, a Tversky loss with $\alpha=0.3$ and $\beta=0.7$ unless noted, auxiliary weights $0.6$ and $0.4$, a regularizer weight of $10^{-3}$ and a threshold of 0.5. The validation split of each dataset is also the split used to choose the best epoch.
+\begin{table*}[!t]
+\caption{The three protocols. Parameter counts are trainable and total, including frozen weights.}
+\label{tab:protocols}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+ & Cluster, logged & Local retrain & Controlled ablation\\
+\midrule
+L4S model & full, EfficientNet B4, batch 32, 100 epochs, best epoch 70 & compact (B0, $C=32$, rank 4), batch 2, 40 epochs, best epoch 12; 0.96M and 94.4M parameters & full, $C=288$, batch 1, 100 epochs, best epoch 10; 46.0M and 165.7M parameters\\
+Bijie model & logged B0 backbone, batch 4, Tversky 0.7 and 0.3 as recorded, 100 epochs, best epoch 92 & B4, $C=64$, batch 4, 100 epochs, best epoch 98; 3.0M and 122.7M parameters & batch 1 or 2 per variant, same width as L4S\\
+Weights kept & no & yes & yes\\
+Selection & best validation epoch & best validation epoch & best validation epoch\\
+Seeds & one & one & one\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{Further ablation material}
+\label{sec:S5}
+Table~\ref{tab:s_extra} adds the accuracy and the best epoch of every ablation run, and the precision and recall of the Bijie runs, to the metrics of Table~\mref{tab:abl}. Figure~\ref{fig:s_curves} shows the validation F1 of every run per epoch. On Landslide4Sense, all variants except the one without the Prithvi stream follow nearly the same trajectory, with a rapid rise to a plateau of about 0.5 within 15 epochs and a slow decay, which is why the late means in Table~\mref{tab:abl} lie within a few hundredths of one another. On Bijie, the four batch 2 variants rise to 0.7 to 0.85 within 20 epochs and fluctuate strongly afterwards, with dips of up to 0.4, while the four batch 1 variants stay near 0.2 for the whole run, except for the early transient of the no CMB run, which reaches 0.72 at epoch 2 and falls back. On Bijie the batch 1 rows have recall above 0.95 and precision near 0.2, which is the signature of a network that predicts landslide almost everywhere. These values illustrate the instability that motivates a repeat of the Bijie ablation at batch size 2 with several seeds.
+\begin{table*}[!t]
+\caption{Additional metrics of the ablation runs at the best epoch of each run.}
+\label{tab:s_extra}
+\centering\scriptsize
+\input{tables/supp_ablation_extra.tex}
+\end{table*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{supp_training_curves.pdf}
+\caption{Validation F1 per epoch of all ablation runs, smoothed with a three epoch moving mean. (a) Landslide4Sense, nine variants at batch size 1. (b) Bijie, four variants at batch size 1 (near 0.2, with one early transient) and four at batch size 2.}
+\label{fig:s_curves}
+\end{figure*}
+
+\section{Per sample scores of the qualitative figures}
+\label{sec:S6}
+Tables~\ref{tab:s_samp_l4s} and~\ref{tab:s_samp_bijie} list the samples of Figs.~\mref{fig:qual_l4s} and~\mref{fig:qual_bijie}. The Landslide4Sense samples were drawn from the validation split with a fixed random seed. The Bijie samples are the ten landslide tiles with the highest image F1 among the 154 landslide tiles of the validation split. Predicted and true areas are in pixels of the $256\times256$ image, and F1 is the single image score at threshold 0.5, which is undefined for the background patches that have no true and no predicted pixel.
+\begin{table*}[!t]
+\caption{Landslide4Sense samples of Fig.~\mref{fig:qual_l4s}, left to right.}
+\label{tab:s_samp_l4s}
+\centering\scriptsize
+\begin{tabular}{ccccccccccc}
+\toprule
+Position & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
+\midrule
+Validation index & 24 & 37 & 48 & 77 & 165 & 187 & 202 & 274 & 298 & 333\\
+True pixels & 4644 & 0 & 5164 & 4712 & 0 & 0 & 0 & 0 & 0 & 680\\
+Predicted pixels & 5477 & 0 & 6136 & 5373 & 0 & 0 & 0 & 0 & 0 & 716\\
+F1 & 0.767 & n/a & 0.839 & 0.591 & n/a & n/a & n/a & n/a & n/a & 0.622\\
+\bottomrule
+\end{tabular}
+\end{table*}
+\begin{table*}[!t]
+\caption{Bijie samples of Fig.~\mref{fig:qual_bijie}, left to right, ordered by image F1.}
+\label{tab:s_samp_bijie}
+\centering\scriptsize
+\begin{tabular}{ccccccccccc}
+\toprule
+Position & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
+\midrule
+Validation index & 126 & 146 & 32 & 134 & 145 & 65 & 92 & 94 & 147 & 130\\
+True pixels & 14547 & 7162 & 3950 & 9463 & 9993 & 9963 & 5918 & 4794 & 9156 & 4592\\
+Predicted pixels & 14358 & 7448 & 3658 & 9086 & 11008 & 9703 & 6511 & 5172 & 9596 & 4633\\
+F1 & 0.963 & 0.958 & 0.950 & 0.949 & 0.947 & 0.942 & 0.938 & 0.938 & 0.938 & 0.934\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Learned proxy parameters}
+\label{sec:S7}
+Table~\ref{tab:proxy} lists the six scalars of each proxy mapper in the retained checkpoints. The mappers are initialized at weights one and biases zero, and in the controlled checkpoint the optical mapper has collapsed to zero, so its output is a constant map of $\alpha=45^\circ$, $h\approx0.69$ and $m=0.5$. The learned materials of the pixel cells of the physics encoders have mean values between 0.98 and 1.04 across the three checkpoints, close to their initialization, and the thresholds of the DEM encoder cells are zero.
+\begin{table}[!t]
+\caption{Learned proxy mapper scalars of the retained checkpoints, optical path then DEM path.}
+\label{tab:proxy}
+\centering\scriptsize
+\begin{tabular}{llcccccc}
+\toprule
+Checkpoint & Path & $w_\alpha$ & $b_\alpha$ & $w_h$ & $b_h$ & $w_v$ & $b_v$\\
+\midrule
+Bijie B4 & optical & 0.41 & 0.04 & 0.48 & 0.00 & 0.55 & 0.04\\
+ & DEM & 0.48 & 0.31 & 0.45 & 0.28 & 0.71 & 0.34\\
+L4S compact & optical & 0.31 & 0.09 & 0.26 & $-0.42$ & 1.33 & $-0.31$\\
+ & DEM & 0.47 & 0.00 & 0.29 & 0.16 & 0.12 & 0.16\\
+L4S 46M & optical & 0.00 & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+ & DEM & 0.06 & 0.11 & 0.03 & 0.07 & 0.00 & 0.18\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Reproducibility}
+\label{sec:S9}
+The code that defines the model, the training scripts and the evaluation scripts used for the tables and figures of the main paper are part of the project repository, together with the epoch level metric logs of every run. The qualitative figures, the stricter metric table, the routing check and the numerical check of Section S1 are produced by scripts that load a retained checkpoint, or no checkpoint for the derivation, and evaluate on the stored validation split with fixed seeds. The weights of the two logged cluster runs were not retained, which is the main limit on reproducing the headline numbers of Table~\mref{tab:main} exactly. The Landslide4Sense and Bijie datasets are public, and Prithvi EO 2.0 weights are public.
+
+\section{Neural schema at full size}
+\label{sec:S8}
+Figures~\ref{fig:s_main} and~\ref{fig:s_mod} show the two parts of the neural schema at a larger size. They were produced from a programmatic recreation of the hand drawn diagrams, with four label spellings corrected for this version.
+\begin{figure*}[!p]
+\centering
+\includegraphics[width=\textwidth]{schema_main_r.png}
+\caption{Main architecture of PS GPLNet. Four parallel towers on the optical stream and on the DEM (EfficientNet and physics encoders), the Prithvi encoder, one by one convolutions to 64 channel tensors, the bottleneck bars at $32\times32$ and $16\times16$, two decoders with four injection blocks each, and the MPEF merge to the output mask.}
+\label{fig:s_main}
+\end{figure*}
+\begin{figure*}[!p]
+\centering
+\includegraphics[width=\textwidth]{schema_modules_r.png}
+\caption{Expanded modules: the complementary modality bridge gate (CBM gate), MAO GeoEGCA, MPEF, and PGDI.}
+\label{fig:s_mod}
+\end{figure*}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+\end{document}

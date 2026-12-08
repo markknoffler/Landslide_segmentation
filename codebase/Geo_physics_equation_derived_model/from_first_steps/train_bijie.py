@@ -81,6 +81,12 @@ def parse_args():
     p.add_argument("--no_mao", action="store_true", help="Ablation: replace MAO-GeoEGCA with 1x1 concat fuse.")
     p.add_argument("--no_tteb", action="store_true", help="Ablation: replace TTEB with present-only mix.")
     p.add_argument("--no_prithvi", action="store_true", help="Ablation: zero foundation stream.")
+    p.add_argument("--no_pgdi", action="store_true", help="Ablation: PGDI gate without latent FS cell.")
+    p.add_argument(
+        "--activation_checkpoint",
+        action="store_true",
+        help="Recompute Prithvi, TTEB, and physics-encoder activations in backward.",
+    )
     p.add_argument("--mpef_mode", type=str, default="mpef", choices=["mpef", "mean"])
     p.add_argument("--path_mode", type=str, default="dual", choices=["dual", "path_a"])
 
@@ -118,6 +124,16 @@ def save_checkpoint(path: Path, state: Dict):
     torch.save(state, path)
 
 
+def prune_epoch_checkpoints(ckpt_dir: Path, keep: Path) -> None:
+    """Keep best.pt plus only the single newest numbered checkpoint."""
+    numbered = sorted(ckpt_dir.glob("epoch_*.pt"))
+    keep_set = {path.resolve() for path in numbered[-1:]}
+    keep_set.add(keep.resolve())
+    for path in numbered:
+        if path.resolve() not in keep_set:
+            path.unlink()
+
+
 def append_csv(path: Path, row: Dict):
     path.parent.mkdir(parents=True, exist_ok=True)
     is_new = not path.exists()
@@ -151,7 +167,11 @@ def evaluate(model, loader, criterion, device: torch.device, threshold: float, u
 
     for batch in tqdm(loader, desc="Val", leave=False):
         x1, x2, y = prep_batch(batch, device)
-        with torch.autocast(device_type=device.type, enabled=use_amp and device.type == "cuda"):
+        with torch.autocast(
+            device_type=device.type,
+            dtype=torch.bfloat16,
+            enabled=use_amp and device.type == "cuda",
+        ):
             main, aux2, aux3, reg_tuple = model(x1, x2)
             loss_dict = criterion(main, aux2, aux3, reg_tuple, y)
         losses.append(float(loss_dict["loss"].item()))
@@ -191,13 +211,18 @@ def train_one_epoch(
         x1, x2, y = prep_batch(batch, device)
 
         optimizer.zero_grad(set_to_none=True)
-        with torch.autocast(device_type=device.type, enabled=use_amp and device.type == "cuda"):
+        with torch.autocast(
+            device_type=device.type,
+            dtype=torch.bfloat16,
+            enabled=use_amp and device.type == "cuda",
+        ):
             main, aux2, aux3, reg_tuple = model(x1, x2)
             loss_dict = criterion(main, aux2, aux3, reg_tuple, y)
             loss = loss_dict["loss"]
 
         if not torch.isfinite(loss):
             print("WARNING: non-finite loss — skipping optimizer step for this batch.")
+            del main, aux2, aux3, reg_tuple, loss_dict, loss
             optimizer.zero_grad(set_to_none=True)
             continue
 
@@ -306,6 +331,8 @@ def main():
         use_prithvi=not args.no_prithvi,
         mpef_mode=args.mpef_mode,
         path_mode=args.path_mode,
+        use_pgdi=not args.no_pgdi,
+        activation_checkpoint=args.activation_checkpoint,
     )
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     total = sum(p.numel() for p in model.parameters())
@@ -317,7 +344,7 @@ def main():
         auto_select=args.auto_gpu,
         min_free_gb=min_free,
     )
-    print(f"Training pid={os.getpid()} on {device} | amp={args.amp}")
+    print(f"Training pid={os.getpid()} on {device} | amp={'bf16' if args.amp else 'off'}")
     log_gpu_memory(prefix="[GPU] ")
 
     if device.type == "cuda":
@@ -327,7 +354,8 @@ def main():
     set_seed(args.seed, cuda=True)
 
     use_amp = args.amp and device.type == "cuda"
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    # bfloat16 keeps the factor-of-safety divisions finite; it does not need a GradScaler.
+    scaler = None
 
     criterion = DualStreamLoss(
         alpha=args.tversky_alpha,
@@ -398,10 +426,12 @@ def main():
         )
 
         if epoch % args.save_every == 0:
+            epoch_ckpt = ckpt_dir / f"epoch_{epoch:04d}.pt"
             save_checkpoint(
-                ckpt_dir / f"epoch_{epoch:04d}.pt",
+                epoch_ckpt,
                 {"epoch": epoch, "model": model.state_dict(), "optimizer": optimizer.state_dict(), "best_f1": best_f1},
             )
+            prune_epoch_checkpoints(ckpt_dir, epoch_ckpt)
 
         if val_metrics["f1"] > best_f1:
             best_f1 = val_metrics["f1"]

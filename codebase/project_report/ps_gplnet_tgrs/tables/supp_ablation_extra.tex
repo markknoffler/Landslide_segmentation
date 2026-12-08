@@ -1,0 +1,13 @@
+\begin{tabular}{lcccccccc}\toprule
+ & \multicolumn{4}{c}{Landslide4Sense} & \multicolumn{4}{c}{Bijie}\\ \cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Variant & Acc & Best ep. & F1 & IoU & Acc & Best ep. & Prec & Rec\\ \midrule
+Full model & 0.982 & 10 & 0.568 & 0.493 & \multicolumn{4}{c}{not run}\\
+w/o FS gate & 0.983 & 92 & 0.571 & 0.500 & 0.890 & 57 & 0.200 & 0.963\\
+w/o MPEF routing & 0.983 & 34 & 0.569 & 0.490 & 0.921 & 20 & 0.203 & 0.956\\
+w/o CMB & 0.983 & 13 & 0.515 & 0.434 & 0.973 & 2 & 1.000 & 0.722\\
+w/o MAO GeoEGCA & 0.977 & 9 & 0.526 & 0.453 & 0.890 & 67 & 0.226 & 0.956\\
+w/o TTEB & 0.985 & 19 & 0.603 & 0.527 & 0.984 & 92 & 0.860 & 0.914\\
+w/o Prithvi stream & 0.930 & 98 & 0.354 & 0.273 & 0.983 & 20 & 0.842 & 0.933\\
+Path A only & 0.984 & 10 & 0.601 & 0.531 & 0.987 & 53 & 0.895 & 0.945\\
+w/o PGDI latent cell & 0.983 & 27 & 0.568 & 0.490 & 0.986 & 90 & 0.908 & 0.917\\
+\bottomrule\end{tabular}
